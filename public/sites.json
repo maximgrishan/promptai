@@ -1,0 +1,12 @@
+[
+  {
+    "id": "site_demo",
+    "name": "Demo Land",
+    "domain": "demo.land",
+    "sphere": "Маркетинг",
+    "placeholders": {
+      "sphere": "Маркетинг",
+      "domain": "demo.land"
+    }
+  }
+]
