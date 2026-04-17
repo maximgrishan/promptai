@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 
 import { StorageService } from '../services/storage'
+import { SupabaseStorageService } from '../services/supabaseStorage'
 import { KeyManager } from '../modules/KeyManager'
 import { PromptManager } from '../modules/PromptManager'
 import { SiteManager } from '../modules/SiteManager'
@@ -70,7 +71,7 @@ const moveItem = <T>(items: T[], fromIndex: number, toIndex: number): T[] => {
 }
 
 const buildInitialSites = (sites: Site[] | undefined, keys: TemplateKey[]): Site[] => {
-  const base = sites && sites.length > 0 ? sites : [SiteManager.createSite(keys)]
+  const base = sites && sites.length > 0 ? sites : []
   return SiteManager.syncSitesWithKeys(base, keys)
 }
 
@@ -122,9 +123,9 @@ interface PromptStoreInternal extends PromptStoreState {
 }
 
 const persistData = (prompts: PromptTemplate[], keys: TemplateKey[], sites: Site[]) => {
-  StorageService.savePrompts(prompts)
-  StorageService.saveKeys(keys)
-  StorageService.saveSites(sites)
+  void SupabaseStorageService.savePrompts(prompts)
+  void SupabaseStorageService.saveKeys(keys)
+  void SupabaseStorageService.saveSites(sites)
 }
 
 const pushHistory = (state: PromptStoreInternal): HistoryEntry[] => {
@@ -150,7 +151,7 @@ export const usePromptStore = create<PromptStoreInternal>((set, get) => ({
   init: async () => {
     set({ status: 'loading', error: undefined })
     try {
-      const { prompts, keys, sites: storedSites } = await StorageService.loadInitialData()
+      const { prompts, keys, sites: storedSites } = await SupabaseStorageService.loadInitialData()
       const normalizedSites = buildInitialSites(storedSites, keys)
       persistData(prompts, keys, normalizedSites)
       set({
@@ -261,7 +262,6 @@ export const usePromptStore = create<PromptStoreInternal>((set, get) => ({
 
   deleteSite: (id) =>
     set((state) => {
-      if (state.sites.length <= 1) return state
       const sites = state.sites.filter((site) => site.id !== id)
       const selectedSiteId =
         state.selectedSiteId === id ? resolveSelectedSiteId(sites, null) : state.selectedSiteId

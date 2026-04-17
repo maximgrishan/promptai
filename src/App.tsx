@@ -165,7 +165,7 @@ function App() {
                 onAdd={addSite}
                 onDuplicate={duplicateSite}
                 onDelete={deleteSite}
-                canDelete={sites.length > 1}
+                canDelete
               />
             )}
           </div>
