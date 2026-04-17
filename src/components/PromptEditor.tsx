@@ -69,7 +69,17 @@ function serializeEditorContents(root: HTMLElement): string {
     }
 
     if (node instanceof HTMLElement) {
-      result += serializeEditorContents(node)
+      const serialized = serializeEditorContents(node)
+      if (serialized.length === 0) return
+
+      if (['DIV', 'P', 'LI'].includes(node.tagName)) {
+        result += serialized
+        if (!result.endsWith('\n')) {
+          result += '\n'
+        }
+      } else {
+        result += serialized
+      }
     }
   })
 

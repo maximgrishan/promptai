@@ -25,6 +25,18 @@ const isSkippableValue = (value: unknown): boolean => {
   if (typeof value === 'function') return true
   if (typeof Event !== 'undefined' && value instanceof Event) return true
   if (typeof Node !== 'undefined' && value instanceof Node) return true
+
+  if (typeof Window !== 'undefined' && value instanceof Window) return true
+
+  if (
+    typeof value === 'object' &&
+    value !== null &&
+    'window' in (value as Record<string, unknown>) &&
+    (value as { window?: unknown }).window === value
+  ) {
+    return true
+  }
+
   return false
 }
 

@@ -69,7 +69,13 @@ export const StorageService = {
   },
 
   savePrompts(prompts: PromptTemplate[]) {
-    writeLocal(PROMPTS_STORAGE_KEY, prompts)
+    const plainPrompts = prompts.map((prompt) => ({
+      id: prompt.id,
+      title: prompt.title,
+      category: prompt.category,
+      content: prompt.content,
+    }))
+    writeLocal(PROMPTS_STORAGE_KEY, plainPrompts)
   },
 
   saveKeys(keys: TemplateKey[]) {
