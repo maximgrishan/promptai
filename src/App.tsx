@@ -53,6 +53,10 @@ function App() {
     }
   }, [init, status])
 
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }, [location.pathname])
+
   const selectedSite = useMemo(
     () => sites.find((site) => site.id === selectedSiteId) ?? null,
     [sites, selectedSiteId],
@@ -118,6 +122,10 @@ function App() {
     { label: 'Промпты', to: '/prompts' },
   ]
 
+  const handleSavePromptClick = () => {
+    window.dispatchEvent(new CustomEvent('save-prompt'))
+  }
+
   return (
     <div className="app-shell-frame">
       <header className="app-header">
@@ -125,6 +133,15 @@ function App() {
           <div className="app-header-left">Prompts Pro</div>
           <div className="app-header-right">
             <AppToolbar onImport={handleImport} onExport={handleExport} />
+            {isPromptsRoute && (
+              <button
+                type="button"
+                className="btn btn-outline btn-compact"
+                onClick={handleSavePromptClick}
+              >
+                Сохранить промпт
+              </button>
+            )}
             <div className="divider-vertical" />
             <div className="nav-links">
               {navLinks.map((link) => {

@@ -10,6 +10,7 @@ export const SupabaseStorageService = {
       title: row.title,
       category: row.category,
       content: row.content,
+      notes: row.notes ?? '',
     }))
   },
 
@@ -53,6 +54,7 @@ export const SupabaseStorageService = {
       title: p.title,
       category: p.category,
       content: p.content,
+      notes: p.notes ?? '',
     }))
     const { error } = await supabase.from('prompts').upsert(rows, { onConflict: 'id' })
     if (error) throw error

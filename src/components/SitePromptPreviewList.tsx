@@ -8,9 +8,10 @@ interface SitePromptPreviewListProps {
   site: Site | null
   prompts: PromptTemplate[]
   keys: TemplateKey[]
+  searchQuery: string
 }
 
-export function SitePromptPreviewList({ site, prompts, keys }: SitePromptPreviewListProps) {
+export function SitePromptPreviewList({ site, prompts, keys, searchQuery }: SitePromptPreviewListProps) {
   const siteKeys = useMemo(() => {
     if (!site || !Array.isArray(keys)) return {}
     return GeneratorEngine.buildDictionary(keys, site.placeholders || {})
@@ -44,6 +45,18 @@ export function SitePromptPreviewList({ site, prompts, keys }: SitePromptPreview
     return content
   }
 
+  const highlightMatches = (text: string): React.ReactNode => {
+    if (!searchQuery.trim()) return text
+    const query = searchQuery.trim().toLowerCase()
+    const parts = text.split(new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi'))
+    return parts.map((part, i) => {
+      if (part.toLowerCase() === query) {
+        return <span key={i} className="search-highlight">{part}</span>
+      }
+      return part
+    })
+  }
+
   const renderTextWithPlaceholders = (text: string, options?: { preserveLineBreaks?: boolean }) => {
     if (!text) return null
     const segments = text.split(/(\/[a-zA-Z0-9_]+\/|\*\*[^*]+\*\*)/g).filter(Boolean)
@@ -52,10 +65,11 @@ export function SitePromptPreviewList({ site, prompts, keys }: SitePromptPreview
       if (slashMatch) {
         const key = slashMatch[0].slice(1, -1)
         const value = siteKeys[key]
+        const chipClass = `placeholder-chip ${value ? 'filled' : 'missing'} ${searchQuery.trim() && value?.toLowerCase().includes(searchQuery.trim().toLowerCase()) ? 'search-highlight' : ''}`
         return (
           <span
             key={`placeholder-${key}-${index}`}
-            className={`placeholder-chip ${value ? 'filled' : 'missing'}`}
+            className={chipClass}
             title={value ? `Метка ${key}` : `Метка ${key} не заполнена`}
           >
             {value || `/${key}/`}
@@ -68,10 +82,11 @@ export function SitePromptPreviewList({ site, prompts, keys }: SitePromptPreview
         const label = starMatch[1]
         const keyId = labelToKeyId[label] || label
         const value = siteKeys[keyId]
+        const chipClass = `placeholder-chip ${value ? 'filled' : 'missing'} ${searchQuery.trim() && value?.toLowerCase().includes(searchQuery.trim().toLowerCase()) ? 'search-highlight' : ''}`
         return (
           <span
             key={`placeholder-label-${label}-${index}`}
-            className={`placeholder-chip ${value ? 'filled' : 'missing'}`}
+            className={chipClass}
             title={value ? `Метка ${label}` : `Метка ${label} не заполнена`}
           >
             {value || label}
@@ -79,8 +94,10 @@ export function SitePromptPreviewList({ site, prompts, keys }: SitePromptPreview
         )
       }
 
+      const textContent = highlightMatches(segment)
+
       if (!options?.preserveLineBreaks) {
-        return <Fragment key={`text-${index}`}>{segment}</Fragment>
+        return <Fragment key={`text-${index}`}>{textContent}</Fragment>
       }
 
       const lines = segment.split('\n')
@@ -88,7 +105,7 @@ export function SitePromptPreviewList({ site, prompts, keys }: SitePromptPreview
         <Fragment key={`text-${index}`}>
           {lines.map((line, lineIndex) => (
             <Fragment key={`line-${index}-${lineIndex}`}>
-              {line}
+              {highlightMatches(line)}
               {lineIndex < lines.length - 1 && <br />}
             </Fragment>
           ))}
@@ -140,6 +157,14 @@ export function SitePromptPreviewList({ site, prompts, keys }: SitePromptPreview
               <div className="prompt-highlight">
                 {renderTextWithPlaceholders(prompt.content, { preserveLineBreaks: true })}
               </div>
+              {prompt.notes && (
+                <details className="prompt-notes">
+                  <summary>Заметка</summary>
+                  <div className="prompt-notes-body">
+                    {prompt.notes}
+                  </div>
+                </details>
+              )}
             </div>
           </div>
         )

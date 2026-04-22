@@ -74,6 +74,7 @@ export const StorageService = {
       title: prompt.title,
       category: prompt.category,
       content: prompt.content,
+      notes: prompt.notes ?? '',
     }))
     writeLocal(PROMPTS_STORAGE_KEY, plainPrompts)
   },

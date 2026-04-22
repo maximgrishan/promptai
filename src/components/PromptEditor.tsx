@@ -54,7 +54,10 @@ function serializeEditorContents(root: HTMLElement): string {
 
   root.childNodes.forEach((node) => {
     if (node.nodeType === Node.TEXT_NODE) {
-      result += node.textContent ?? ''
+      const text = node.textContent ?? ''
+      // Заменяем неразрывные пробелы (0xA0) на обычные пробелы,
+      // чтобы при копировании не было скрытых символов
+      result += text.replace(/\u00A0/g, ' ')
       return
     }
 
@@ -70,15 +73,25 @@ function serializeEditorContents(root: HTMLElement): string {
 
     if (node instanceof HTMLElement) {
       const serialized = serializeEditorContents(node)
-      if (serialized.length === 0) return
 
       if (['DIV', 'P', 'LI'].includes(node.tagName)) {
-        result += serialized
-        if (!result.endsWith('\n')) {
+        // для блочных элементов добавляем содержимое (если есть)
+        // и гарантируем ровно один дополнительный перенос строки,
+        // не создавая двойных пустых строк, когда дочерний текст уже
+        // заканчивается на \n
+        if (serialized.length > 0) {
+          result += serialized
+          if (!serialized.endsWith('\n')) {
+            result += '\n'
+          }
+        } else {
+          // пустой блочный элемент — это одна пустая строка
           result += '\n'
         }
       } else {
-        result += serialized
+        if (serialized.length > 0) {
+          result += serialized
+        }
       }
     }
   })
@@ -93,6 +106,7 @@ export function PromptEditor({ prompt, keys, onChange, onDuplicate, onDelete }: 
   }, [prompt])
 
   const editorRef = useRef<HTMLDivElement | null>(null);
+  const notesRef = useRef<HTMLTextAreaElement | null>(null);
   const [slashQuery, setSlashQuery] = useState<string | null>(null)
   const slashRangeRef = useRef<Range | null>(null)
   const slashTextNodeRef = useRef<Text | null>(null)
@@ -107,6 +121,13 @@ export function PromptEditor({ prompt, keys, onChange, onDuplicate, onDelete }: 
     editorRef.current.innerHTML = ''
     editorRef.current.appendChild(fragment)
   }, [prompt?.id])
+
+  useEffect(() => {
+    if (!notesRef.current) return
+    const el = notesRef.current
+    el.style.height = 'auto'
+    el.style.height = `${el.scrollHeight}px`
+  }, [prompt?.id, prompt?.notes])
 
   const matchingKeys = useMemo(() => {
     if (slashQuery === null) return []
@@ -326,13 +347,19 @@ export function PromptEditor({ prompt, keys, onChange, onDuplicate, onDelete }: 
 
         <label className="field-control">
           <span className="field-label">Категория</span>
-          <input
-            type="text"
-            value={prompt.category}
-            placeholder="SEO, Design, Dev..."
-            onChange={(event: ChangeEvent<HTMLInputElement>) => onChange(prompt.id, { category: event.target.value })}
+          <select
+            value={prompt.category || 'All'}
+            onChange={(event: ChangeEvent<HTMLSelectElement>) => onChange(prompt.id, { category: event.target.value })}
             className="field-input"
-          />
+          >
+            <option value="All">All</option>
+            <option value="webcopy">webcopy - 35$</option>
+            <option value="ecommerce">ecommerce - 35$</option>
+            <option value="wordpress-ecommerce">wordpress-ecommerce - 50$</option>
+            <option value="wordpress-copy">wordpress-copy - 50$</option>
+            <option value="integration">integration - 30$</option>
+            <option value="wordpress lms">wordpress lms - 75$</option>
+          </select>
         </label>
       </div>
 
@@ -366,6 +393,19 @@ export function PromptEditor({ prompt, keys, onChange, onDuplicate, onDelete }: 
             ))}
           </div>
         )}
+      </div>
+
+      <div className="prompt-editor-section">
+        <p className="section-title">Заметка к промпту</p>
+        <textarea
+          ref={notesRef}
+          className="field-input textarea prompt-notes-input"
+          placeholder="Опциональная заметка к этому промпту..."
+          value={prompt.notes ?? ''}
+          onChange={(event: React.ChangeEvent<HTMLTextAreaElement>) =>
+            onChange(prompt.id, { notes: event.target.value })
+          }
+        />
       </div>
 
       {placeholders.length > 0 && (

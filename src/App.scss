@@ -402,6 +402,9 @@ $shadow-soft: 0 8px 24px rgba(15, 24, 55, 0.06);
 .app-header {
   @include card(12px, var(--space-lg));
   margin-bottom: var(--space-lg);
+  position: sticky;
+  top: var(--space-lg);
+  z-index: 100;
 }
 
 .app-header-row {
@@ -610,6 +613,12 @@ $shadow-soft: 0 8px 24px rgba(15, 24, 55, 0.06);
   will-change: transform;
 }
 
+.placeholder-chip.search-highlight {
+  background-color: #fef08a;
+  border-color: #fde047;
+  color: #1f1f1f;
+}
+
 .prompt-textarea-wrapper {
   position: relative;
   border: 1px solid #dfe3f0;
@@ -760,6 +769,30 @@ $shadow-soft: 0 8px 24px rgba(15, 24, 55, 0.06);
   padding: 12px;
 }
 
+.home-search-bar {
+  margin-bottom: var(--space-lg);
+  border-bottom: 1px solid transparent;
+}
+
+.home-search-bar .field-input {
+  padding: 16px var(--space-lg);
+  font-size: 15px;
+  border-radius: var(--radius-inner);
+  border: 1px solid #dfe3f0;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  box-shadow: 0 8px 24px rgba(15, 24, 55, 0.06);
+}
+
+.home-search-bar .field-input:focus {
+  border-color: #5c7cfa;
+  box-shadow: 0 0 0 3px rgba(92, 124, 250, 0.15);
+}
+
+.search-highlight {
+  background-color: #fef08a;
+  border-radius: 2px;
+}
+
 .copy-button {
   display: inline-flex;
   align-items: center;
@@ -792,9 +825,11 @@ $shadow-soft: 0 8px 24px rgba(15, 24, 55, 0.06);
 }
 
 .prompt-list-header {
+  @include card(var(--radius-inner), var(--space-lg));
   display: flex;
   justify-content: space-between;
   align-items: center;
+  margin-bottom: var(--space-sm);
 }
 
 .prompt-list-scroll {
@@ -898,6 +933,14 @@ $shadow-soft: 0 8px 24px rgba(15, 24, 55, 0.06);
   resize: vertical;
 }
 
+.prompt-notes-input {
+  min-height: 0;
+  resize: none;
+  overflow-y: hidden;
+  line-height: 1.7;
+  font-size: .9em;
+}
+
 .panel {
   @include card(var(--radius-inner), var(--space-lg));
 }
@@ -935,6 +978,49 @@ $shadow-soft: 0 8px 24px rgba(15, 24, 55, 0.06);
   border-radius: var(--radius-base);
   background: rgba(92, 124, 250, 0.05);
   padding: var(--space-md);
+}
+
+.prompt-notes {
+  margin-top: 8px;
+  font-size: 0.85em;
+  color: #6b7280;
+
+  summary {
+    cursor: pointer;
+    list-style: none;
+    font-weight: 500;
+    color: #1f2937;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px;
+    border-radius: 999px;
+    border: 1px solid #d1d5db;
+    background: #f9fafb;
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+
+  summary::before {
+    content: '\25bc';
+    font-size: 0.7rem;
+    transform: rotate(-90deg);
+    transition: transform 0.15s ease;
+  }
+
+  summary::-webkit-details-marker {
+    display: none;
+  }
+}
+
+.prompt-notes[open] summary::before {
+  transform: rotate(0deg);
+}
+
+.prompt-notes-body {
+  margin-top: 4px;
+  white-space: pre-wrap;
 }
 
 .alert.warning {

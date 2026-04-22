@@ -13,6 +13,7 @@ export interface PromptTemplate {
   title: string
   category: string
   content: string
+  notes?: string
 }
 
 export interface Site {

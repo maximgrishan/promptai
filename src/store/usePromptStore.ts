@@ -115,6 +115,7 @@ interface PromptStoreState {
   deleteSite: (id: string) => void
   duplicateSite: (id: string) => void
   updateSite: (id: string, patch: Partial<Site>) => void
+  reorderSites: (sourceId: string, targetId: string) => void
 }
 
 interface PromptStoreInternal extends PromptStoreState {
@@ -197,7 +198,7 @@ export const usePromptStore = create<PromptStoreInternal>((set, get) => ({
   addSite: (override) =>
     set((state) => {
       const site = SiteManager.createSite(state.keys, override)
-      const sites = [...state.sites, site]
+      const sites = [site, ...state.sites]
       persistData(state.prompts, state.keys, sites)
       return {
         ...state,
@@ -282,7 +283,7 @@ export const usePromptStore = create<PromptStoreInternal>((set, get) => ({
       const target = state.sites.find((site) => site.id === id)
       if (!target) return state
       const duplicate = SiteManager.duplicateSite(target, state.keys)
-      const sites = [...state.sites, duplicate]
+      const sites = [duplicate, ...state.sites]
       persistData(state.prompts, state.keys, sites)
       return {
         ...state,
@@ -359,6 +360,24 @@ export const usePromptStore = create<PromptStoreInternal>((set, get) => ({
       return {
         ...state,
         prompts,
+        undoStack: pushHistory(state),
+        redoStack: [],
+        canUndo: true,
+        canRedo: false,
+      }
+    }),
+
+  reorderSites: (sourceId, targetId) =>
+    set((state) => {
+      if (sourceId === targetId) return state
+      const fromIndex = state.sites.findIndex((site) => site.id === sourceId)
+      const toIndex = state.sites.findIndex((site) => site.id === targetId)
+      if (fromIndex === -1 || toIndex === -1) return state
+      const sites = moveItem(state.sites, fromIndex, toIndex)
+      persistData(state.prompts, state.keys, sites)
+      return {
+        ...state,
+        sites,
         undoStack: pushHistory(state),
         redoStack: [],
         canUndo: true,

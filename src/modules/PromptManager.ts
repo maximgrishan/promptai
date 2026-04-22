@@ -4,11 +4,11 @@ import { createId } from '../utils/id'
 const DEFAULT_PROMPT: PromptTemplate = {
   id: createId('prompt'),
   title: 'Новый промпт',
-  category: 'General',
+  category: 'All',
   content: '',
 }
 
-const normalizeCategory = (value?: string) => value?.trim() || 'General'
+const normalizeCategory = (value?: string) => value?.trim() || 'All'
 
 export const PromptManager = {
   createPrompt(override: Partial<PromptTemplate> = {}): PromptTemplate {
