@@ -1,0 +1,132 @@
+export interface SiteType {
+  id: string
+  name: string
+  recordsTemplate: string
+  createdAt?: string
+}
+
+export interface Country {
+  id: string
+  name: string
+  phoneFormat: string
+  zipFormat: string
+  city: string
+}
+
+export interface Placeholder {
+  id: string
+  name: string
+  description: string
+  scope: 'project' | 'prompt'
+}
+
+export interface PromptCustomPlaceholder {
+  name: string
+  description?: string
+}
+
+export interface Prompt {
+  id: string
+  siteTypeId: string | null
+  title: string
+  content: string
+  customPlaceholders: PromptCustomPlaceholder[]
+  createdAt?: string
+  updatedAt?: string
+}
+
+export interface ChecklistTemplate {
+  id: string
+  siteTypeId: string | null
+  name: string
+  items: string[]
+}
+
+export type StepType =
+  | 'prompt'
+  | 'instruction'
+  | 'data_form'
+  | 'checklist'
+  | 'branch'
+
+export interface DataFormField {
+  id: string
+  label: string
+  key: string
+  type: 'text' | 'textarea' | 'password' | 'country'
+  placeholder?: string
+}
+
+export interface BaseStep {
+  id: string
+  type: StepType
+  title: string
+  resultKey?: string
+}
+
+export interface PromptStep extends BaseStep {
+  type: 'prompt'
+  promptId: string | null
+}
+
+export interface InstructionStep extends BaseStep {
+  type: 'instruction'
+  content: string
+}
+
+export interface DataFormStep extends BaseStep {
+  type: 'data_form'
+  fields: DataFormField[]
+}
+
+export interface ChecklistStep extends BaseStep {
+  type: 'checklist'
+  templateId: string | null
+}
+
+export interface BranchOption {
+  id: string
+  label: string
+  value: string
+  steps: ProcessStep[]
+}
+
+export interface BranchStep extends BaseStep {
+  type: 'branch'
+  dataKey: string
+  options: BranchOption[]
+}
+
+export type ProcessStep =
+  | PromptStep
+  | InstructionStep
+  | DataFormStep
+  | ChecklistStep
+  | BranchStep
+
+export interface ProcessTemplate {
+  id: string
+  siteTypeId: string | null
+  name: string
+  steps: ProcessStep[]
+}
+
+export type ProjectStatus = 'active' | 'done' | 'archived'
+
+export interface ProjectProgressEntry {
+  done?: boolean
+  branchChoice?: string
+  checklistDone?: string[]
+}
+
+export interface Project {
+  id: string
+  siteTypeId: string | null
+  processTemplateId: string | null
+  name: string
+  status: ProjectStatus
+  data: Record<string, string>
+  progress: Record<string, ProjectProgressEntry>
+  createdAt?: string
+  updatedAt?: string
+}

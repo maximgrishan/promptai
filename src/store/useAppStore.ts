@@ -1,0 +1,259 @@
+import { create } from 'zustand'
+import { api } from '../services/api'
+import { ensureAuth } from '../lib/auth'
+import { withNotify } from '../lib/notify'
+import type {
+  ChecklistTemplate,
+  Country,
+  Placeholder,
+  ProcessStep,
+  ProcessTemplate,
+  Project,
+  ProjectProgressEntry,
+  Prompt,
+  SiteType,
+} from '../types/domain'
+
+type Status = 'idle' | 'loading' | 'ready' | 'error'
+
+interface AppState {
+  status: Status
+  error: string | null
+
+  siteTypes: SiteType[]
+  countries: Country[]
+  placeholders: Placeholder[]
+  prompts: Prompt[]
+  checklists: ChecklistTemplate[]
+  processes: ProcessTemplate[]
+  projects: Project[]
+
+  init: () => Promise<void>
+
+  // site types
+  addSiteType: (name: string) => Promise<SiteType>
+  updateSiteType: (id: string, patch: Partial<SiteType>) => Promise<void>
+  removeSiteType: (id: string) => Promise<void>
+
+  // countries
+  addCountry: (c: Omit<Country, 'id'>) => Promise<Country>
+  updateCountry: (id: string, patch: Partial<Country>) => Promise<void>
+  removeCountry: (id: string) => Promise<void>
+
+  // placeholders
+  addPlaceholder: (p: Omit<Placeholder, 'id'>) => Promise<Placeholder>
+  updatePlaceholder: (id: string, patch: Partial<Placeholder>) => Promise<void>
+  removePlaceholder: (id: string) => Promise<void>
+
+  // prompts
+  addPrompt: (p: Omit<Prompt, 'id'>) => Promise<Prompt>
+  updatePrompt: (id: string, patch: Partial<Prompt>) => Promise<void>
+  removePrompt: (id: string) => Promise<void>
+
+  // checklists
+  addChecklist: (c: Omit<ChecklistTemplate, 'id'>) => Promise<ChecklistTemplate>
+  updateChecklist: (id: string, patch: Partial<ChecklistTemplate>) => Promise<void>
+  removeChecklist: (id: string) => Promise<void>
+
+  // processes
+  addProcess: (p: Omit<ProcessTemplate, 'id'>) => Promise<ProcessTemplate>
+  updateProcess: (id: string, patch: Partial<ProcessTemplate>) => Promise<void>
+  updateProcessSteps: (id: string, steps: ProcessStep[]) => Promise<void>
+  removeProcess: (id: string) => Promise<void>
+
+  // projects
+  addProject: (p: Omit<Project, 'id'>) => Promise<Project>
+  updateProject: (id: string, patch: Partial<Project>) => Promise<void>
+  setProjectData: (id: string, data: Record<string, string>) => Promise<void>
+  setStepProgress: (
+    projectId: string,
+    stepId: string,
+    entry: ProjectProgressEntry,
+  ) => Promise<void>
+  removeProject: (id: string) => Promise<void>
+}
+
+export const useAppStore = create<AppState>((set, get) => ({
+  status: 'idle',
+  error: null,
+  siteTypes: [],
+  countries: [],
+  placeholders: [],
+  prompts: [],
+  checklists: [],
+  processes: [],
+  projects: [],
+
+  async init() {
+    if (get().status === 'loading' || get().status === 'ready') return
+    set({ status: 'loading', error: null })
+    try {
+      await ensureAuth()
+      const [siteTypes, countries, placeholders, prompts, checklists, processes, projects] =
+        await Promise.all([
+          api.listSiteTypes(),
+          api.listCountries(),
+          api.listPlaceholders(),
+          api.listPrompts(),
+          api.listChecklists(),
+          api.listProcesses(),
+          api.listProjects(),
+        ])
+      set({
+        status: 'ready',
+        siteTypes,
+        countries,
+        placeholders,
+        prompts,
+        checklists,
+        processes,
+        projects,
+      })
+    } catch (err: any) {
+      console.error(err)
+      set({ status: 'error', error: err?.message ?? 'Failed to load data' })
+    }
+  },
+
+  // ---- site types ----
+  async addSiteType(name) {
+    const created = await withNotify(() => api.createSiteType(name), 'Site type created')
+    set({ siteTypes: [...get().siteTypes, { ...created, recordsTemplate: created.recordsTemplate ?? '' }] })
+    return created
+  },
+  async updateSiteType(id, patch) {
+    await withNotify(() => api.updateSiteType(id, patch))
+    set({
+      siteTypes: get().siteTypes.map((s) => (s.id === id ? { ...s, ...patch } : s)),
+    })
+  },
+  async removeSiteType(id) {
+    await withNotify(() => api.deleteSiteType(id), 'Site type deleted')
+    set({ siteTypes: get().siteTypes.filter((s) => s.id !== id) })
+  },
+
+  // ---- countries ----
+  async addCountry(c) {
+    const created = await withNotify(() => api.createCountry(c), 'Country added')
+    set({ countries: [...get().countries, created] })
+    return created
+  },
+  async updateCountry(id, patch) {
+    await withNotify(() => api.updateCountry(id, patch))
+    set({
+      countries: get().countries.map((c) => (c.id === id ? { ...c, ...patch } : c)),
+    })
+  },
+  async removeCountry(id) {
+    await withNotify(() => api.deleteCountry(id), 'Country deleted')
+    set({ countries: get().countries.filter((c) => c.id !== id) })
+  },
+
+  // ---- placeholders ----
+  async addPlaceholder(p) {
+    const created = await withNotify(() => api.createPlaceholder(p), 'Placeholder added')
+    set({ placeholders: [...get().placeholders, created] })
+    return created
+  },
+  async updatePlaceholder(id, patch) {
+    await withNotify(() => api.updatePlaceholder(id, patch))
+    set({
+      placeholders: get().placeholders.map((p) => (p.id === id ? { ...p, ...patch } : p)),
+    })
+  },
+  async removePlaceholder(id) {
+    await withNotify(() => api.deletePlaceholder(id), 'Placeholder deleted')
+    set({ placeholders: get().placeholders.filter((p) => p.id !== id) })
+  },
+
+  // ---- prompts ----
+  async addPrompt(p) {
+    const created = await withNotify(() => api.createPrompt(p), 'Prompt created')
+    set({ prompts: [...get().prompts, created] })
+    return created
+  },
+  async updatePrompt(id, patch) {
+    await withNotify(() => api.updatePrompt(id, patch))
+    set({
+      prompts: get().prompts.map((p) => (p.id === id ? { ...p, ...patch } : p)),
+    })
+  },
+  async removePrompt(id) {
+    await withNotify(() => api.deletePrompt(id), 'Prompt deleted')
+    set({ prompts: get().prompts.filter((p) => p.id !== id) })
+  },
+
+  // ---- checklists ----
+  async addChecklist(c) {
+    const created = await withNotify(() => api.createChecklist(c), 'Checklist created')
+    set({ checklists: [...get().checklists, created] })
+    return created
+  },
+  async updateChecklist(id, patch) {
+    await withNotify(() => api.updateChecklist(id, patch))
+    set({
+      checklists: get().checklists.map((c) => (c.id === id ? { ...c, ...patch } : c)),
+    })
+  },
+  async removeChecklist(id) {
+    await withNotify(() => api.deleteChecklist(id), 'Checklist deleted')
+    set({ checklists: get().checklists.filter((c) => c.id !== id) })
+  },
+
+  // ---- processes ----
+  async addProcess(p) {
+    const created = await withNotify(() => api.createProcess(p), 'Process created')
+    set({ processes: [...get().processes, created] })
+    return created
+  },
+  async updateProcess(id, patch) {
+    await withNotify(() => api.updateProcess(id, patch))
+    set({
+      processes: get().processes.map((p) => (p.id === id ? { ...p, ...patch } : p)),
+    })
+  },
+  async updateProcessSteps(id, steps) {
+    await withNotify(() => api.updateProcess(id, { steps }))
+    set({
+      processes: get().processes.map((p) => (p.id === id ? { ...p, steps } : p)),
+    })
+  },
+  async removeProcess(id) {
+    await withNotify(() => api.deleteProcess(id), 'Process deleted')
+    set({ processes: get().processes.filter((p) => p.id !== id) })
+  },
+
+  // ---- projects ----
+  async addProject(p) {
+    const created = await withNotify(() => api.createProject(p), 'Project created')
+    set({ projects: [created, ...get().projects] })
+    return created
+  },
+  async updateProject(id, patch) {
+    await withNotify(() => api.updateProject(id, patch))
+    set({
+      projects: get().projects.map((p) => (p.id === id ? { ...p, ...patch } : p)),
+    })
+  },
+  async setProjectData(id, data) {
+    await withNotify(() => api.updateProject(id, { data }))
+    set({
+      projects: get().projects.map((p) => (p.id === id ? { ...p, data } : p)),
+    })
+  },
+  async setStepProgress(projectId, stepId, entry) {
+    const project = get().projects.find((p) => p.id === projectId)
+    if (!project) return
+    const nextProgress = { ...project.progress, [stepId]: { ...project.progress[stepId], ...entry } }
+    await withNotify(() => api.updateProject(projectId, { progress: nextProgress }), null)
+    set({
+      projects: get().projects.map((p) =>
+        p.id === projectId ? { ...p, progress: nextProgress } : p,
+      ),
+    })
+  },
+  async removeProject(id) {
+    await withNotify(() => api.deleteProject(id), 'Project deleted')
+    set({ projects: get().projects.filter((p) => p.id !== id) })
+  },
+}))

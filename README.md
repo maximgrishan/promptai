@@ -1,7 +1,44 @@
-# Prompts Pro
+# ProAIPrompt v2
 
-Prompts Pro — это менеджер промптов для работы с AI, построенный на React + TypeScript + Vite, который позволяет управлять коллекцией промптов, работать с переменными (keys) и настраивать сайты с плейсхолдерами. Приложение поддерживает drag-and-drop переупорядочивание, импорт/экспорт данных в JSON, undo/redo с горячими клавишами и сохраняет все данные локально в браузере через LocalStorage.
+SaaS dashboard + builder для производства сайтов по алгоритмическим таймлайнам.
+Хранилище: Supabase (anonymous auth). UI: React 19 + Mantine 8 + Tiptap.
+
+## Sections
+
+- **Projects** — карточки проектов, привязанные к Site Type, накопленные данные
+- **Process** — раннер таймлайна выбранного проекта (с ветвлениями)
+- **Prompts** — Tiptap-редактор промптов с инлайн-вставкой плейсхолдеров
+- **Process Builder** — конструктор таймлайнов (prompt / instruction / data form / checklist / branch)
+- **Settings** — Site Types, Placeholders, Countries, Checklist Templates
+
+## Setup
+
+1. Установка:
+   ```bash
+   npm install
+   ```
+2. Создай Supabase проект, включи **Anonymous Sign-Ins** в `Authentication → Providers`.
+3. Скопируй `.env.example` → `.env`, подставь URL и anon key.
+4. В Supabase SQL Editor выполни `supabase/schema.sql` (создаст таблицы, индексы, RLS).
+5. Запусти dev:
+   ```bash
+   npm run dev
+   ```
+
+## Schema overview
+
+- `site_types` — типы сайтов
+- `projects` — проекты (data: JSONB накопленных значений, progress: JSONB)
+- `prompts` — промпты с custom_placeholders (JSONB)
+- `placeholders` — глобальные плейсхолдеры (project / prompt scope)
+- `process_templates` — таймлайны (steps: nested JSONB tree, поддержка branch)
+- `checklist_templates` — переиспользуемые чеклисты
+- `countries` — справочник стран (телефон, ZIP, город)
+
+## Placeholder syntax
+
+В контенте промптов используй `**NAME**`. При выполнении шага значения подставляются из `project.data`.
 
 ## TODO
 
-- Сделать страницу Process. Вверху будут вкладки (одна вкладка - один проект). Страница будет выглядеть в виде таймлайна. Таймлайн будет состоять из всех процессов, которые я добавлю. Соответственно, должен быть ещё конструктор таймлайнов, куда я буду добавлять модули (промпты, этапы, рекомендации и т.д.). Суть таймлайна в том, что это заменит все мои текстовые файлы, то есть я буду проходить по таймлайну и это гарантирует, что я не пропущу какой-то из процессов + экономия времени создания сайта.
+- [ ] Посмотреть нужен ли у Placeholder раздел Prompts-only

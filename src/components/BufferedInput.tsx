@@ -1,0 +1,277 @@
+import { PasswordInput, TextInput, Textarea } from '@mantine/core'
+import type { PasswordInputProps, TextInputProps, TextareaProps } from '@mantine/core'
+import { useEffect, useRef, useState } from 'react'
+
+type BufferedTextInputProps = Omit<TextInputProps, 'value' | 'onChange'> & {
+  value: string
+  onCommit: (v: string) => void
+}
+
+export function BufferedTextInput({
+  value,
+  onCommit,
+  onBlur,
+  onKeyDown,
+  ...rest
+}: BufferedTextInputProps) {
+  const [local, setLocal] = useState(value)
+  useEffect(() => {
+    setLocal(value)
+  }, [value])
+
+  return (
+    <TextInput
+      {...rest}
+      value={local}
+      onChange={(e) => setLocal(e.currentTarget.value)}
+      onBlur={(e) => {
+        if (local !== value) onCommit(local)
+        onBlur?.(e)
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && local !== value) {
+          onCommit(local)
+        }
+        onKeyDown?.(e)
+      }}
+    />
+  )
+}
+
+type BufferedTextareaProps = Omit<TextareaProps, 'value' | 'onChange'> & {
+  value: string
+  onCommit: (v: string) => void
+}
+
+export function BufferedTextarea({
+  value,
+  onCommit,
+  onBlur,
+  ...rest
+}: BufferedTextareaProps) {
+  const [local, setLocal] = useState(value)
+  useEffect(() => {
+    setLocal(value)
+  }, [value])
+
+  return (
+    <Textarea
+      {...rest}
+      value={local}
+      onChange={(e) => setLocal(e.currentTarget.value)}
+      onBlur={(e) => {
+        if (local !== value) onCommit(local)
+        onBlur?.(e)
+      }}
+    />
+  )
+}
+
+type BufferedPasswordInputProps = Omit<PasswordInputProps, 'value' | 'onChange'> & {
+  value: string
+  onCommit: (v: string) => void
+}
+
+export function BufferedPasswordInput({
+  value,
+  onCommit,
+  onBlur,
+  onKeyDown,
+  ...rest
+}: BufferedPasswordInputProps) {
+  const [local, setLocal] = useState(value)
+  useEffect(() => {
+    setLocal(value)
+  }, [value])
+
+  return (
+    <PasswordInput
+      {...rest}
+      value={local}
+      onChange={(e) => setLocal(e.currentTarget.value)}
+      onBlur={(e) => {
+        if (local !== value) onCommit(local)
+        onBlur?.(e)
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && local !== value) {
+          onCommit(local)
+        }
+        onKeyDown?.(e)
+      }}
+    />
+  )
+}
+
+type MaskedInputProps = Omit<TextInputProps, 'value' | 'onChange'> & {
+  value: string
+  mask?: string
+  onCommit: (v: string) => void
+}
+
+export function MaskedInput({
+  value,
+  mask: maskProp,
+  onCommit,
+  onBlur,
+  onKeyDown,
+  onFocus,
+  onPaste,
+  ...rest
+}: MaskedInputProps) {
+  const [local, setLocal] = useState(value)
+  const inputRef = useRef<HTMLInputElement | null>(null)
+  const pendingCaret = useRef<number | null>(null)
+  const lockedMaskRef = useRef<string | undefined>(
+    maskProp ?? (value.includes('*') ? value : undefined),
+  )
+
+  useEffect(() => {
+    setLocal(value)
+    if (maskProp) {
+      lockedMaskRef.current = maskProp
+    } else if (!lockedMaskRef.current && value.includes('*')) {
+      lockedMaskRef.current = value
+    }
+  }, [value, maskProp])
+
+  useEffect(() => {
+    if (pendingCaret.current !== null && inputRef.current) {
+      const p = pendingCaret.current
+      inputRef.current.setSelectionRange(p, p)
+      pendingCaret.current = null
+    }
+  })
+
+  const mask = lockedMaskRef.current
+  const isMasked = !!mask
+
+  const firstSlot = (from: number) => {
+    if (!mask) return -1
+    for (let i = from; i < mask.length; i++) if (mask[i] === '*') return i
+    return -1
+  }
+
+  const lastFilledSlot = (upto: number) => {
+    if (!mask) return -1
+    for (let i = upto - 1; i >= 0; i--) {
+      if (mask[i] === '*' && local[i] !== '*') return i
+    }
+    return -1
+  }
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    onKeyDown?.(e)
+    if (e.defaultPrevented) return
+    if (!isMasked || !mask) return
+
+    const pos = e.currentTarget.selectionStart ?? 0
+
+    if (e.key === 'Backspace') {
+      e.preventDefault()
+      const slot = lastFilledSlot(pos)
+      if (slot === -1) return
+      const next = local.slice(0, slot) + '*' + local.slice(slot + 1)
+      setLocal(next)
+      pendingCaret.current = slot
+      return
+    }
+
+    if (e.key === 'Delete') {
+      e.preventDefault()
+      if (mask[pos] === '*' && local[pos] !== '*') {
+        const next = local.slice(0, pos) + '*' + local.slice(pos + 1)
+        setLocal(next)
+        pendingCaret.current = pos
+      }
+      return
+    }
+
+    if (/^[0-9]$/.test(e.key)) {
+      e.preventDefault()
+      const slot = firstSlot(pos)
+      if (slot === -1) return
+      const next = local.slice(0, slot) + e.key + local.slice(slot + 1)
+      setLocal(next)
+      const after = firstSlot(slot + 1)
+      pendingCaret.current = after === -1 ? slot + 1 : after
+      return
+    }
+
+    const allowed = [
+      'ArrowLeft',
+      'ArrowRight',
+      'ArrowUp',
+      'ArrowDown',
+      'Home',
+      'End',
+      'Tab',
+      'Enter',
+      'Escape',
+    ]
+    if (allowed.includes(e.key)) return
+    if (e.ctrlKey || e.metaKey || e.altKey) return
+    if (e.key.length === 1) e.preventDefault()
+  }
+
+  const handlePaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    onPaste?.(e)
+    if (e.defaultPrevented) return
+    if (!isMasked || !mask) return
+    e.preventDefault()
+    const digits = e.clipboardData.getData('text').replace(/\D/g, '')
+    if (!digits) return
+    const pos = inputRef.current?.selectionStart ?? 0
+    let cursor = pos
+    let next = local
+    for (const d of digits) {
+      const slot = (() => {
+        for (let i = cursor; i < mask.length; i++) if (mask[i] === '*') return i
+        return -1
+      })()
+      if (slot === -1) break
+      next = next.slice(0, slot) + d + next.slice(slot + 1)
+      cursor = slot + 1
+    }
+    setLocal(next)
+    pendingCaret.current = cursor
+  }
+
+  const handleFocus = (e: React.FocusEvent<HTMLInputElement>) => {
+    onFocus?.(e)
+    if (!isMasked || !mask) return
+    const slot = firstSlot(0)
+    if (slot !== -1) {
+      pendingCaret.current = slot
+    }
+  }
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (isMasked) {
+      return
+    }
+    setLocal(e.currentTarget.value)
+  }
+
+  return (
+    <TextInput
+      {...rest}
+      ref={inputRef}
+      value={local}
+      onChange={handleChange}
+      onKeyDown={handleKeyDown}
+      onPaste={handlePaste}
+      onFocus={handleFocus}
+      onBlur={(e) => {
+        if (local !== value) onCommit(local)
+        onBlur?.(e)
+      }}
+      maxLength={mask ? mask.length : undefined}
+      styles={
+        isMasked
+          ? { input: { fontFamily: 'monospace', letterSpacing: '0.02em' } }
+          : undefined
+      }
+    />
+  )
+}
