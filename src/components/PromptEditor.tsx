@@ -1,372 +1,228 @@
-import { IconCopyPlus, IconTrash } from '@tabler/icons-react'
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useEditor } from '@tiptap/react'
+import StarterKit from '@tiptap/starter-kit'
+import Link from '@tiptap/extension-link'
+import Placeholder from '@tiptap/extension-placeholder'
+import { RichTextEditor } from '@mantine/tiptap'
+import {
+  ActionIcon,
+  Button,
+  Group,
+  Menu,
+  Select,
+  Stack,
+  Text,
+  TextInput,
+  Tooltip,
+} from '@mantine/core'
+import { IconPlus, IconTag, IconTrash } from '@tabler/icons-react'
+import type { Placeholder as Ph, Prompt, SiteType } from '../types/domain'
 
-import { GeneratorEngine } from '../modules/GeneratorEngine'
-import type { PromptTemplate, TemplateKey } from '../types/models'
-
-interface PromptEditorProps {
-  prompt: PromptTemplate | null
-  keys: TemplateKey[]
-  onChange: (id: string, patch: Partial<PromptTemplate>) => void
-  onDuplicate: (id: string) => void
-  onDelete: (id: string) => void
+interface Props {
+  prompt: Prompt
+  siteTypes: SiteType[]
+  globalPlaceholders: Ph[]
+  onUpdate: (patch: Partial<Prompt>) => Promise<void> | void
+  onDelete: () => void
 }
 
-function buildEditorFragment(raw: string) {
-  const fragment = document.createDocumentFragment()
-  const regex = /\*\*(.+?)\*\*/g
-  let lastIndex = 0
-  let match: RegExpExecArray | null
-
-  while ((match = regex.exec(raw)) !== null) {
-    appendTextWithLineBreaks(fragment, raw.slice(lastIndex, match.index))
-    fragment.appendChild(createPlaceholderChip(match[1]))
-    lastIndex = match.index + match[0].length
-  }
-
-  appendTextWithLineBreaks(fragment, raw.slice(lastIndex))
-  return fragment
-}
-
-function appendTextWithLineBreaks(target: DocumentFragment, text: string) {
-  if (text.length === 0) return
-  const parts = text.split('\n')
-  parts.forEach((part, index) => {
-    if (part.length > 0) {
-      target.appendChild(document.createTextNode(part))
-    }
-    if (index < parts.length - 1) {
-      target.appendChild(document.createElement('br'))
-    }
-  })
-}
-
-function createPlaceholderChip(label: string) {
-  const placeholder = document.createElement('span')
-  placeholder.className = 'placeholder-chip'
-  placeholder.contentEditable = 'false'
-  placeholder.textContent = label
-  return placeholder
-}
-
-function serializeEditorContents(root: HTMLElement): string {
-  let result = ''
-
-  root.childNodes.forEach((node) => {
-    if (node.nodeType === Node.TEXT_NODE) {
-      result += node.textContent ?? ''
-      return
-    }
-
-    if (node instanceof HTMLBRElement) {
-      result += '\n'
-      return
-    }
-
-    if (node instanceof HTMLElement && node.classList.contains('placeholder-chip')) {
-      result += `**${node.textContent ?? ''}**`
-      return
-    }
-
-    if (node instanceof HTMLElement) {
-      result += serializeEditorContents(node)
-    }
-  })
-
-  return result
-}
-
-export function PromptEditor({ prompt, keys, onChange, onDuplicate, onDelete }: PromptEditorProps) {
-  const placeholders = useMemo(() => {
-    if (!prompt) return []
-    return GeneratorEngine.extractPlaceholders(prompt.content)
-  }, [prompt])
-
-  const editorRef = useRef<HTMLDivElement | null>(null);
-  const [slashQuery, setSlashQuery] = useState<string | null>(null)
-  const slashRangeRef = useRef<Range | null>(null)
-  const slashTextNodeRef = useRef<Text | null>(null)
-  const isComposingRef = useRef(false);
-  const debounceTimerRef = useRef<number | null>(null);
-  const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(0)
+export function PromptEditor({
+  prompt,
+  siteTypes,
+  globalPlaceholders,
+  onUpdate,
+  onDelete,
+}: Props) {
+  const [title, setTitle] = useState(prompt.title)
+  const [content, setContent] = useState(prompt.content)
 
   useEffect(() => {
-    if (!prompt || !editorRef.current) return
+    setTitle(prompt.title)
+    setContent(prompt.content)
+  }, [prompt.id, prompt.title, prompt.content])
 
-    const fragment = buildEditorFragment(prompt.content)
-    editorRef.current.innerHTML = ''
-    editorRef.current.appendChild(fragment)
-  }, [prompt?.id])
+  const editor = useEditor(
+    {
+      extensions: [
+        StarterKit,
+        Link.configure({ openOnClick: false }),
+        Placeholder.configure({ placeholder: 'Write your prompt…' }),
+      ],
+      content: prompt.content,
+      onUpdate: ({ editor }) => {
+        const html = editor.getHTML()
+        setContent(html)
+      },
+    },
+    [prompt.id],
+  )
 
-  const matchingKeys = useMemo(() => {
-    if (slashQuery === null) return []
-    return keys
-      .filter((key) => {
-        if (!slashQuery) return true
-        const target = `${key.label} ${key.id}`.toLowerCase()
-        return target.includes(slashQuery.toLowerCase())
-      })
-      .slice(0, 6)
-  }, [slashQuery, keys])
+  const allPlaceholders = useMemo(() => {
+    const fromGlobal = globalPlaceholders.map((p) => ({
+      name: p.name,
+      description: p.description,
+      source: 'global' as const,
+    }))
+    const fromCustom = prompt.customPlaceholders.map((p) => ({
+      name: p.name,
+      description: p.description ?? '',
+      source: 'custom' as const,
+    }))
+    return [...fromGlobal, ...fromCustom]
+  }, [globalPlaceholders, prompt.customPlaceholders])
 
-  useEffect(() => {
-    if (matchingKeys.length === 0) {
-      setActiveSuggestionIndex(0)
-      return
-    }
-    setActiveSuggestionIndex((prev) => Math.min(prev, matchingKeys.length - 1))
-  }, [matchingKeys.length])
-
-  const insertPlaceholder = (label: string) => {
-    if (!slashRangeRef.current || !editorRef.current || !prompt) return
-
-    if (slashTextNodeRef.current) {
-      slashTextNodeRef.current.remove()
-      slashTextNodeRef.current = null
-    }
-
-    const range = slashRangeRef.current
-    range.collapse(true)
-
-    const placeholder = createPlaceholderChip(label)
-    range.insertNode(placeholder)
-
-    const trailingSpace = document.createTextNode(' ')
-    placeholder.after(trailingSpace)
-
-    const newRange = document.createRange()
-    newRange.setStartAfter(trailingSpace)
-    newRange.collapse(true)
-
-    const selection = window.getSelection()
-    selection?.removeAllRanges()
-    selection?.addRange(newRange)
-
-    setSlashQuery(null)
-    setActiveSuggestionIndex(0)
-    slashRangeRef.current = null
-
-    const rawContent = serializeEditorContents(editorRef.current)
-    onChange(prompt.id, { content: rawContent })
+  const insertPlaceholder = (name: string) => {
+    if (!editor) return
+    editor.chain().focus().insertContent(`**${name}**`).run()
   }
 
-  const selectActiveSuggestion = () => {
-    const active = matchingKeys[activeSuggestionIndex]
-    if (!active) return
-    insertPlaceholder(active.label || active.id)
+  const handleSave = async () => {
+    await onUpdate({ title, content })
   }
 
-  const handleEditorKeyDown = (e: React.KeyboardEvent) => {
-    if (slashQuery !== null && matchingKeys.length > 0) {
-      if (e.key === 'ArrowDown') {
-        e.preventDefault()
-        setActiveSuggestionIndex((prev) => (prev + 1) % matchingKeys.length)
-        return
-      }
-      if (e.key === 'ArrowUp') {
-        e.preventDefault()
-        setActiveSuggestionIndex((prev) => (prev - 1 + matchingKeys.length) % matchingKeys.length)
-        return
-      }
-      if (e.key === 'Enter') {
-        e.preventDefault()
-        selectActiveSuggestion()
-        return
-      }
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        setSlashQuery(null)
-        setActiveSuggestionIndex(0)
-        return
-      }
-    }
-
-    if (e.key === '/' && !isComposingRef.current) {
-      e.preventDefault()
-
-      const selection = window.getSelection()
-      if (!selection || selection.rangeCount === 0) return
-
-      const range = selection.getRangeAt(0)
-
-      // Insert single slash
-      range.deleteContents()
-      const textNode = document.createTextNode('/')
-      range.insertNode(textNode)
-      slashTextNodeRef.current = textNode
-
-      // Store position for suggestions
-      const newRange = document.createRange()
-      newRange.setStartAfter(textNode)
-      newRange.collapse(true)
-
-      slashRangeRef.current = newRange
-      setSlashQuery('')
-      setActiveSuggestionIndex(0)
-
-      // Update selection
-      selection.removeAllRanges()
-      selection.addRange(newRange)
-    }
-  };
-
-  const handleEditorInput = useMemo(() => {
-    let lastContent = '';
-
-    return () => {
-      if (!prompt || !editorRef.current || isComposingRef.current) return;
-      
-      const currentContent = editorRef.current.innerHTML;
-      if (currentContent === lastContent) return;
-      lastContent = currentContent;
-      
-      // Hide suggestions if user types after /
-      if (slashQuery !== null) {
-        const selection = window.getSelection();
-        if (selection && selection.rangeCount > 0) {
-          const range = selection.getRangeAt(0);
-          const textNode = range.startContainer;
-
-          if (textNode.nodeType === Node.TEXT_NODE) {
-            const text = textNode.textContent || ''
-            const slashPos = text.lastIndexOf('/', range.startOffset - 1)
-
-            if (slashPos === -1) {
-              setSlashQuery(null)
-              slashTextNodeRef.current = null
-              setActiveSuggestionIndex(0)
-            } else {
-              setSlashQuery(text.slice(slashPos + 1, range.startOffset))
-            }
-          } else {
-            setSlashQuery(null)
-            slashTextNodeRef.current = null
-            setActiveSuggestionIndex(0)
-          }
-        }
-      }
-
-      if (debounceTimerRef.current) window.clearTimeout(debounceTimerRef.current);
-      
-      debounceTimerRef.current = window.setTimeout(() => {
-        const rawContent = serializeEditorContents(editorRef.current!)
-        onChange(prompt.id, { content: rawContent });
-      }, 50);
-    };
-  }, [prompt?.id, onChange, slashQuery]);
-
-  const handleComposition = (e: React.CompositionEvent) => {
-    isComposingRef.current = e.type === 'compositionstart'
+  const addCustom = async () => {
+    const name = prompt0('Placeholder name (e.g. CUSTOM_KEY)')
+    if (!name) return
+    await onUpdate({
+      customPlaceholders: [...prompt.customPlaceholders, { name }],
+    })
   }
 
-  useEffect(() => {
-    return () => {
-      if (debounceTimerRef.current) {
-        window.clearTimeout(debounceTimerRef.current);
-      }
-    };
-  }, []);
-
-  if (!prompt) {
-    return (
-      <div className="panel empty-state">
-        <p className="text-muted">Выберите промпт слева или создайте новый.</p>
-      </div>
-    )
+  const removeCustom = async (name: string) => {
+    await onUpdate({
+      customPlaceholders: prompt.customPlaceholders.filter((p) => p.name !== name),
+    })
   }
 
   return (
-    <div className="prompt-editor-card">
-      <div className="section-header">
-        <div className="section-header__content">
-          <p className="text-label">Редактор</p>
-          <h3>{prompt.title || 'Без названия'}</h3>
-        </div>
-        <div className="section-header__actions">
-          <button
-            type="button"
-            className="icon-button primary"
-            onClick={() => onDuplicate(prompt.id)}
-            aria-label="Дублировать"
-          >
-            <IconCopyPlus size={18} />
-          </button>
-          <button
-            type="button"
-            className="icon-button danger"
-            onClick={() => onDelete(prompt.id)}
-            aria-label="Удалить"
-          >
-            <IconTrash size={18} />
-          </button>
-        </div>
-      </div>
+    <Stack style={{ height: '100%' }}>
+      <Group>
+        <TextInput
+          value={title}
+          onChange={(e) => setTitle(e.currentTarget.value)}
+          placeholder="Prompt title"
+          style={{ flex: 1 }}
+          size="md"
+        />
+        <Select
+          placeholder="Site type"
+          data={[
+            { value: '', label: 'Global (all)' },
+            ...siteTypes.map((s) => ({ value: s.id, label: s.name })),
+          ]}
+          value={prompt.siteTypeId ?? ''}
+          onChange={(v) => void onUpdate({ siteTypeId: v || null })}
+          w={200}
+        />
+        <Button onClick={handleSave}>Save</Button>
+        <ActionIcon color="red" variant="light" onClick={onDelete}>
+          <IconTrash size={16} />
+        </ActionIcon>
+      </Group>
 
-      <div className="editor-form-grid">
-        <label className="field-control">
-          <span className="field-label">Название</span>
-          <input
-            type="text"
-            value={prompt.title}
-            placeholder="Например, Создать лендинг"
-            onChange={(event: ChangeEvent<HTMLInputElement>) => onChange(prompt.id, { title: event.target.value })}
-            className="field-input"
-          />
-        </label>
-
-        <label className="field-control">
-          <span className="field-label">Категория</span>
-          <input
-            type="text"
-            value={prompt.category}
-            placeholder="SEO, Design, Dev..."
-            onChange={(event: ChangeEvent<HTMLInputElement>) => onChange(prompt.id, { category: event.target.value })}
-            className="field-input"
-          />
-        </label>
-      </div>
-
-      <div className="prompt-editor-section">
-        <p className="section-title">Содержимое промпта</p>
-        <div className="prompt-editor-wrapper">
-          <div
-            ref={editorRef}
-            contentEditable
-            className="prompt-editor"
-            onInput={handleEditorInput}
-            onKeyDown={handleEditorKeyDown}
-            onCompositionStart={handleComposition}
-            onCompositionEnd={handleComposition}
-          />
-        </div>
-        {slashQuery !== null && matchingKeys.length > 0 && (
-          <div className="slash-suggestions">
-            {matchingKeys.map((key, index) => (
-              <button
-                key={key.id}
-                type="button"
-                className={`slash-suggestion-item ${index === activeSuggestionIndex ? 'active' : ''}`}
-                onMouseDown={(event) => event.preventDefault()}
-                onMouseEnter={() => setActiveSuggestionIndex(index)}
-                onClick={() => insertPlaceholder(key.label || key.id)}
-              >
-                <span className="suggestion-label">{key.label || 'Без названия'}</span>
-                <span className="suggestion-code">/{key.id}</span>
-              </button>
+      <Group>
+        <Menu position="bottom-start" width={280}>
+          <Menu.Target>
+            <Button leftSection={<IconTag size={14} />} variant="light" size="xs">
+              Insert placeholder
+            </Button>
+          </Menu.Target>
+          <Menu.Dropdown>
+            <Menu.Label>Project (global)</Menu.Label>
+            {allPlaceholders.filter((p) => p.source === 'global').length === 0 && (
+              <Menu.Item disabled>No global placeholders yet</Menu.Item>
+            )}
+            {allPlaceholders
+              .filter((p) => p.source === 'global')
+              .map((p) => (
+                <Menu.Item key={`g-${p.name}`} onClick={() => insertPlaceholder(p.name)}>
+                  <Text size="sm" fw={500}>
+                    {p.name}
+                  </Text>
+                  {p.description && (
+                    <Text size="xs" c="dimmed">
+                      {p.description}
+                    </Text>
+                  )}
+                </Menu.Item>
+              ))}
+            <Menu.Divider />
+            <Menu.Label>Prompt-only</Menu.Label>
+            {prompt.customPlaceholders.length === 0 && (
+              <Menu.Item disabled>No custom placeholders</Menu.Item>
+            )}
+            {prompt.customPlaceholders.map((p) => (
+              <Menu.Item key={`c-${p.name}`} onClick={() => insertPlaceholder(p.name)}>
+                <Group justify="space-between">
+                  <Text size="sm">{p.name}</Text>
+                  <ActionIcon
+                    size="xs"
+                    variant="subtle"
+                    color="red"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      void removeCustom(p.name)
+                    }}
+                  >
+                    <IconTrash size={12} />
+                  </ActionIcon>
+                </Group>
+              </Menu.Item>
             ))}
-          </div>
-        )}
-      </div>
+            <Menu.Divider />
+            <Menu.Item leftSection={<IconPlus size={14} />} onClick={addCustom}>
+              Add custom placeholder
+            </Menu.Item>
+          </Menu.Dropdown>
+        </Menu>
+        <Tooltip label="Placeholder syntax: **NAME**">
+          <Text size="xs" c="dimmed">
+            Use <code>**NAME**</code> tokens to be filled per project.
+          </Text>
+        </Tooltip>
+      </Group>
 
-      {placeholders.length > 0 && (
-        <div className="placeholder-badges">
-          {placeholders.map((placeholder) => (
-            <span key={placeholder} className="chip light">
-              {placeholder}
-            </span>
-          ))}
-        </div>
-      )}
-    </div>
+      <RichTextEditor
+        editor={editor}
+        style={{
+          flex: 1,
+          minHeight: 0,
+          display: 'flex',
+          flexDirection: 'column',
+          overflow: 'hidden',
+        }}
+      >
+        <RichTextEditor.Toolbar sticky stickyOffset={0}>
+          <RichTextEditor.ControlsGroup>
+            <RichTextEditor.Bold />
+            <RichTextEditor.Italic />
+            <RichTextEditor.Strikethrough />
+            <RichTextEditor.Code />
+          </RichTextEditor.ControlsGroup>
+          <RichTextEditor.ControlsGroup>
+            <RichTextEditor.H1 />
+            <RichTextEditor.H2 />
+            <RichTextEditor.H3 />
+          </RichTextEditor.ControlsGroup>
+          <RichTextEditor.ControlsGroup>
+            <RichTextEditor.BulletList />
+            <RichTextEditor.OrderedList />
+            <RichTextEditor.Blockquote />
+            <RichTextEditor.CodeBlock />
+          </RichTextEditor.ControlsGroup>
+          <RichTextEditor.ControlsGroup>
+            <RichTextEditor.Link />
+            <RichTextEditor.Unlink />
+          </RichTextEditor.ControlsGroup>
+        </RichTextEditor.Toolbar>
+        <RichTextEditor.Content style={{ flex: 1, minHeight: 0, overflow: 'auto', height: '100%' }} />
+      </RichTextEditor>
+    </Stack>
   )
+}
+
+// safe prompt that handles cancel
+function prompt0(msg: string): string | null {
+  const v = window.prompt(msg)
+  return v ? v.trim() : null
 }

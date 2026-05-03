@@ -1,73 +1,63 @@
-# React + TypeScript + Vite
+# ProAIPrompt v2
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+SaaS dashboard + builder для производства сайтов по алгоритмическим таймлайнам.
+Хранилище: Supabase (anonymous auth). UI: React 19 + Mantine 8 + Tiptap.
 
-Currently, two official plugins are available:
+## Sections
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+- **Projects** — карточки проектов, привязанные к Site Type, накопленные данные
+- **Process** — раннер таймлайна выбранного проекта (с ветвлениями)
+- **Prompts** — Tiptap-редактор промптов с инлайн-вставкой плейсхолдеров
+- **Process Builder** — конструктор таймлайнов (prompt / instruction / data form / checklist / branch)
+- **Settings** — Site Types, Placeholders, Countries, Checklist Templates
 
-## React Compiler
+## Setup
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+1. Установка:
+   ```bash
+   npm install
+   ```
+2. Создай Supabase проект, включи **Anonymous Sign-Ins** в `Authentication → Providers`.
+3. Скопируй `.env.example` → `.env`, подставь URL и anon key.
+4. В Supabase SQL Editor выполни `supabase/schema.sql` (создаст таблицы, индексы, RLS).
+5. Запусти dev:
+   ```bash
+   npm run dev
+   ```
 
-## Expanding the ESLint configuration
+## Schema overview
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+- `site_types` — типы сайтов
+- `projects` — проекты (data: JSONB накопленных значений, progress: JSONB)
+- `prompts` — промпты с custom_placeholders (JSONB)
+- `placeholders` — глобальные плейсхолдеры (project / prompt scope)
+- `process_templates` — таймлайны (steps: nested JSONB tree, поддержка branch)
+- `checklist_templates` — переиспользуемые чеклисты
+- `countries` — справочник стран (телефон, ZIP, город)
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+## Placeholder syntax
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+В контенте промптов используй `**NAME**`. При выполнении шага значения подставляются из `project.data`.
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
+## TODO
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+- [ ] Все формы сохранять по кнпоке, а не по полю, чтобы не было лищних запросов
+- [ ] На степе после домена сделать сохранение названия проекта Project
+- [ ] Посмотреть нужен ли у Placeholder раздел Prompts-only
+- [ ] Решить проблему 404 при обновлении на сервере
+- [ ] Где-то добавить заметки, чтобы полностью уйти от файла server
+- [ ] Добавить в records разделы
+- [ ] Сделать возможность сохранять степы в шаблоны, чтобы один раз создать и для всех процессов это был универсальный шаблон. Редактируется в одном месте только. Нуэна видимо какая-то связь, если отвязать - то убирается связь с шаблоном
+- [ ] Добавить Экспорт/Импорт всех настроек/данных по админ-панели.
+- [ ] В Process билдере сделай чтобы промпты тянулись по той же категории или показывать в селектах категорию промптов
+- [ ] В табах проектов в процессе показывать лейбл что за тип сайта
+- [ ] Сделать встроенный генератор картинок по API
+- [ ] Сделать светлую версию
+- [ ] Убрать вертикальный скрол страницы. Скролбар карточек сделать тоньше
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
+- [+] Редактору промптов .mantine-RichTextEditor-content сделать height: 100% 
+- [+] Добавить автоматическую подстановку CITY
+- [+] Убрать связь по user_id
+- [+] В типах полей Инструкция сделать выборочный текст возможныи для копирования при нажатии
+- [+] Во всех полях Process Builder добавить возможность добавлять инструкцию/подсказку - типо комментарий
+- [+] В инструкции добавить поддержку шаблонов
