@@ -215,7 +215,7 @@ export function PromptEditor({
             <RichTextEditor.Unlink />
           </RichTextEditor.ControlsGroup>
         </RichTextEditor.Toolbar>
-        <RichTextEditor.Content style={{ flex: 1, minHeight: 0, overflow: 'auto' }} />
+        <RichTextEditor.Content style={{ flex: 1, minHeight: 0, overflow: 'auto', height: '100%' }} />
       </RichTextEditor>
     </Stack>
   )

@@ -1,6 +1,5 @@
 import { create } from 'zustand'
 import { api } from '../services/api'
-import { ensureAuth } from '../lib/auth'
 import { withNotify } from '../lib/notify'
 import type {
   ChecklistTemplate,
@@ -88,7 +87,6 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (get().status === 'loading' || get().status === 'ready') return
     set({ status: 'loading', error: null })
     try {
-      await ensureAuth()
       const [siteTypes, countries, placeholders, prompts, checklists, processes, projects] =
         await Promise.all([
           api.listSiteTypes(),

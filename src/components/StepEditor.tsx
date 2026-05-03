@@ -220,6 +220,18 @@ function StepCard({
         />
       )}
 
+      <BufferedTextarea
+        label="Instruction / hint (optional)"
+        description="Use **KEY** for data substitution and [[text]] for click-to-copy fragments."
+        placeholder="Shown in Process for this step"
+        autosize
+        minRows={2}
+        size="xs"
+        mt="xs"
+        value={step.note ?? ''}
+        onCommit={(v) => handlePatch({ note: v.trim() || undefined })}
+      />
+
       <BufferedTextInput
         label="Result key (optional)"
         description="If set, a result field is shown on Process and saved as project.data[KEY] for reuse in later steps."
@@ -265,6 +277,7 @@ function InstructionStepConfig({
   return (
     <BufferedTextarea
       label="Instruction"
+      description="Use **KEY** for data substitution and [[text]] for click-to-copy fragments."
       placeholder="Describe what to do at this step…"
       autosize
       minRows={3}
@@ -342,6 +355,15 @@ function DataFormStepConfig({
             value={f.type}
             onChange={(v) => v && updateField(f.id, { type: v as DataFormField['type'] })}
             w={120}
+          />
+          <BufferedTextInput
+            label="Hint"
+            size="xs"
+            placeholder="Shown in Process"
+            description="Supports **KEY** and [[text]]."
+            value={f.note ?? ''}
+            onCommit={(v) => updateField(f.id, { note: v.trim() || undefined })}
+            style={{ flex: 1 }}
           />
           <Tooltip label="Move up">
             <ActionIcon

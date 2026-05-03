@@ -503,7 +503,7 @@ function StepRunner({
         <PromptStepView step={step} project={project} onMarkDone={onMarkDone} done={done} />
       )}
       {step.type === 'instruction' && (
-        <InstructionStepView step={step} onMarkDone={onMarkDone} done={done} />
+        <InstructionStepView step={step} project={project} onMarkDone={onMarkDone} done={done} />
       )}
       {step.type === 'data_form' && (
         <DataFormStepView
@@ -534,6 +534,8 @@ function StepRunner({
         />
       )}
 
+      {step.note && <InstructionNote text={step.note} data={project.data} />}
+
       {step.resultKey && (
         <StepResultField
           resultKey={step.resultKey}
@@ -542,6 +544,88 @@ function StepRunner({
         />
       )}
     </Stack>
+  )
+}
+
+function InstructionNote({ text, data }: { text: string; data: Record<string, string> }) {
+  return (
+    <div
+      style={{
+        background: 'var(--accent-soft)',
+        border: '1px solid var(--border-subtle)',
+        borderRadius: 10,
+        padding: '10px 12px',
+        fontSize: 13,
+        lineHeight: 1.55,
+        whiteSpace: 'pre-wrap',
+      }}
+    >
+      <InstructionText text={text} data={data} />
+    </div>
+  )
+}
+
+function InstructionText({
+  text,
+  data,
+  empty,
+}: {
+  text?: string
+  data: Record<string, string>
+  empty?: string
+}) {
+  if (!text) return <span style={{ color: 'var(--text-muted)' }}>{empty ?? 'No content.'}</span>
+
+  const substituteText = (value: string) =>
+    value.replace(/\*\*([^*]+)\*\*/g, (_, key: string) => data[key.trim()] ?? key.trim())
+
+  const parts = text.split(/(\[\[[\s\S]+?\]\]|\*\*[^*]+\*\*)/g)
+
+  return (
+    <>
+      {parts.map((part, index) => {
+        const copyMatch = part.match(/^\[\[([\s\S]+)\]\]$/)
+        if (copyMatch) {
+          const value = substituteText(copyMatch[1].trim())
+
+          return (
+            <CopyButton key={`${index}-${value}`} value={value} timeout={1000}>
+              {({ copied, copy }) => (
+                <button
+                  type="button"
+                  onClick={copy}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    maxWidth: '100%',
+                    margin: '0 3px',
+                    padding: '2px 8px',
+                    border: '1px solid var(--accent)',
+                    borderRadius: 999,
+                    background: 'var(--accent-soft)',
+                    color: 'var(--text-primary)',
+                    font: 'inherit',
+                    fontSize: 12,
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {copied ? 'Copied' : value}
+                </button>
+              )}
+            </CopyButton>
+          )
+        }
+
+        const tokenMatch = part.match(/^\*\*([^*]+)\*\*$/)
+        if (tokenMatch) {
+          const key = tokenMatch[1].trim()
+          return <span key={`${index}-${key}`}>{data[key] ?? key}</span>
+        }
+
+        return <span key={`${index}-${part}`}>{part}</span>
+      })}
+    </>
   )
 }
 
@@ -657,10 +741,12 @@ function PromptStepView({
 
 function InstructionStepView({
   step,
+  project,
   onMarkDone,
   done,
 }: {
   step: InstructionStep
+  project: Project
   onMarkDone: (d: boolean) => void
   done: boolean
 }) {
@@ -677,7 +763,7 @@ function InstructionStepView({
           lineHeight: 1.6,
         }}
       >
-        {step.content || <span style={{ color: 'var(--text-muted)' }}>No content.</span>}
+        <InstructionText text={step.content} data={project.data} />
       </div>
       <Group>
         <Button
@@ -722,58 +808,66 @@ function DataFormStepView({
         const value = project.data[f.key] ?? ''
         if (f.type === 'textarea') {
           return (
-            <BufferedTextarea
-              key={f.id}
-              label={f.label}
-              placeholder={f.placeholder}
-              autosize
-              minRows={3}
-              value={value}
-              onCommit={(v) => commit(f.key, v)}
-            />
+            <Stack key={f.id} gap={4}>
+              <BufferedTextarea
+                label={f.label}
+                placeholder={f.placeholder}
+                autosize
+                minRows={3}
+                value={value}
+                onCommit={(v) => commit(f.key, v)}
+              />
+              {f.note && <InstructionNote text={f.note} data={project.data} />}
+            </Stack>
           )
         }
         if (f.type === 'password') {
           return (
-            <BufferedPasswordInput
-              key={f.id}
+            <Stack key={f.id} gap={4}>
+              <BufferedPasswordInput
+                label={f.label}
+                placeholder={f.placeholder}
+                value={value}
+                onCommit={(v) => commit(f.key, v)}
+              />
+              {f.note && <InstructionNote text={f.note} data={project.data} />}
+            </Stack>
+          )
+        }
+        if (f.type === 'country') {
+          return (
+            <Stack key={f.id} gap={4}>
+              <Select
+                label={f.label}
+                placeholder={f.placeholder ?? 'Choose country'}
+                data={countries.map((c) => ({ value: c.id, label: c.name }))}
+                value={countries.find((c) => c.name === value)?.id ?? null}
+                onChange={(id) => {
+                  const c = countries.find((cc) => cc.id === id)
+                  if (!c) return
+                  onDataChange({
+                    ...project.data,
+                    [f.key]: c.name,
+                    [`${f.key}_PHONE`]: c.phoneFormat,
+                    [`${f.key}_ZIP`]: c.zipFormat,
+                    [`${f.key}_CITY`]: c.city,
+                  })
+                }}
+              />
+              {f.note && <InstructionNote text={f.note} data={project.data} />}
+            </Stack>
+          )
+        }
+        return (
+          <Stack key={f.id} gap={4}>
+            <BufferedTextInput
               label={f.label}
               placeholder={f.placeholder}
               value={value}
               onCommit={(v) => commit(f.key, v)}
             />
-          )
-        }
-        if (f.type === 'country') {
-          return (
-            <Select
-              key={f.id}
-              label={f.label}
-              placeholder={f.placeholder ?? 'Choose country'}
-              data={countries.map((c) => ({ value: c.id, label: c.name }))}
-              value={countries.find((c) => c.name === value)?.id ?? null}
-              onChange={(id) => {
-                const c = countries.find((cc) => cc.id === id)
-                if (!c) return
-                onDataChange({
-                  ...project.data,
-                  [f.key]: c.name,
-                  [`${f.key}_PHONE`]: c.phoneFormat,
-                  [`${f.key}_ZIP`]: c.zipFormat,
-                  [`${f.key}_CITY`]: c.city,
-                })
-              }}
-            />
-          )
-        }
-        return (
-          <BufferedTextInput
-            key={f.id}
-            label={f.label}
-            placeholder={f.placeholder}
-            value={value}
-            onCommit={(v) => commit(f.key, v)}
-          />
+            {f.note && <InstructionNote text={f.note} data={project.data} />}
+          </Stack>
         )
       })}
       <Group>

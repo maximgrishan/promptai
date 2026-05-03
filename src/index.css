@@ -83,3 +83,7 @@ button {
 .prompt-rendered p {
   margin: 0 0 0.4em 0;
 }
+
+.mantine-RichTextEditor-content {
+  height: 100%;
+}

@@ -1,5 +1,4 @@
 import { supabase } from '../lib/supabaseClient'
-import { getUserId } from '../lib/auth'
 import type {
   ChecklistTemplate,
   Country,
@@ -93,7 +92,7 @@ export const api = {
   async createSiteType(name: string): Promise<SiteType> {
     const { data, error } = await supabase
       .from('site_types')
-      .insert({ name, user_id: getUserId() })
+      .insert({ name })
       .select()
       .single()
     if (error) throw error
@@ -124,7 +123,6 @@ export const api = {
     const { data, error } = await supabase
       .from('countries')
       .insert({
-        user_id: getUserId(),
         name: payload.name,
         phone_format: payload.phoneFormat,
         zip_format: payload.zipFormat,
@@ -165,7 +163,6 @@ export const api = {
     const { data, error } = await supabase
       .from('placeholders')
       .insert({
-        user_id: getUserId(),
         name: p.name,
         description: p.description,
         scope: p.scope,
@@ -204,7 +201,6 @@ export const api = {
     const { data, error } = await supabase
       .from('prompts')
       .insert({
-        user_id: getUserId(),
         site_type_id: p.siteTypeId,
         title: p.title,
         content: p.content,
@@ -246,7 +242,6 @@ export const api = {
     const { data, error } = await supabase
       .from('checklist_templates')
       .insert({
-        user_id: getUserId(),
         site_type_id: c.siteTypeId,
         name: c.name,
         items: c.items,
@@ -285,7 +280,6 @@ export const api = {
     const { data, error } = await supabase
       .from('process_templates')
       .insert({
-        user_id: getUserId(),
         site_type_id: p.siteTypeId,
         name: p.name,
         steps: p.steps,
@@ -325,7 +319,6 @@ export const api = {
     const { data, error } = await supabase
       .from('projects')
       .insert({
-        user_id: getUserId(),
         site_type_id: p.siteTypeId,
         process_template_id: p.processTemplateId,
         name: p.name,

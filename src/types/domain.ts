@@ -55,6 +55,7 @@ export interface DataFormField {
   key: string
   type: 'text' | 'textarea' | 'password' | 'country'
   placeholder?: string
+  note?: string
 }
 
 export interface BaseStep {
@@ -62,6 +63,7 @@ export interface BaseStep {
   type: StepType
   title: string
   resultKey?: string
+  note?: string
 }
 
 export interface PromptStep extends BaseStep {
