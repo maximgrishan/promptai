@@ -64,6 +64,7 @@ export interface BaseStep {
   title: string
   resultKey?: string
   note?: string
+  stepTemplateId?: string
 }
 
 export interface PromptStep extends BaseStep {
@@ -105,6 +106,13 @@ export type ProcessStep =
   | DataFormStep
   | ChecklistStep
   | BranchStep
+
+export interface StepTemplate {
+  id: string
+  name: string
+  step: ProcessStep
+  createdAt?: string
+}
 
 export interface ProcessTemplate {
   id: string

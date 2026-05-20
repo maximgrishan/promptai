@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
   ActionIcon,
+  Badge,
   Button,
   Group,
   Select,
   Stack,
+  Tabs,
   Text,
   TextInput,
   Title,
@@ -15,7 +17,7 @@ import { useAppStore } from '../store/useAppStore'
 import layout from '../components/PageLayout.module.css'
 import { StepEditor } from '../components/StepEditor'
 import { notifications } from '@mantine/notifications'
-import type { ProcessStep } from '../types/domain'
+import type { ProcessStep, StepTemplate } from '../types/domain'
 
 export function ProcessBuilderPage() {
   const navigate = useNavigate()
@@ -24,12 +26,24 @@ export function ProcessBuilderPage() {
   const siteTypes = useAppStore((s) => s.siteTypes)
   const prompts = useAppStore((s) => s.prompts)
   const checklists = useAppStore((s) => s.checklists)
+  const stepTemplates = useAppStore((s) => s.stepTemplates)
   const addProcess = useAppStore((s) => s.addProcess)
   const updateProcess = useAppStore((s) => s.updateProcess)
   const updateProcessSteps = useAppStore((s) => s.updateProcessSteps)
   const removeProcess = useAppStore((s) => s.removeProcess)
+  const addStepTemplate = useAppStore((s) => s.addStepTemplate)
+  const removeStepTemplate = useAppStore((s) => s.removeStepTemplate)
+  const updateStepTemplate = useAppStore((s) => s.updateStepTemplate)
 
   const selected = processes.find((p) => p.id === processId) ?? null
+  const [selectedTemplate, setSelectedTemplate] = useState<string | null>(null)
+  const [panelTab, setPanelTab] = useState<string | null>('templates')
+
+  useEffect(() => {
+    if (panelTab === 'step-templates' && selectedTemplate && !stepTemplates.find((t) => t.id === selectedTemplate)) {
+      setSelectedTemplate(null)
+    }
+  }, [stepTemplates, selectedTemplate, panelTab])
 
   const handleAdd = async () => {
     const created = await addProcess({
@@ -53,65 +67,129 @@ export function ProcessBuilderPage() {
 
       <div className={layout.split}>
         <div className={layout.panel}>
-          <div className={layout.panelHeader}>
-            <span className={layout.panelTitle}>Templates</span>
-            <ActionIcon onClick={handleAdd} variant="light">
-              <IconPlus size={16} />
-            </ActionIcon>
-          </div>
-          <div className={layout.panelScroll}>
-            <Stack gap={4}>
-              {processes.length === 0 && (
-                <Text c="dimmed" size="sm" px="xs">
-                  No process templates yet.
-                </Text>
-              )}
-              {processes.map((p) => {
-                const st = siteTypes.find((s) => s.id === p.siteTypeId)
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    className={`${layout.itemRow} ${
-                      selected?.id === p.id ? layout.itemRowActive : ''
-                    }`}
-                    onClick={() => navigate(`/process-builder/${p.id}`)}
-                  >
-                    <div className={layout.itemMain}>
-                      <div className={layout.itemTitle}>{p.name}</div>
-                      <div className={layout.itemMeta}>
-                        {st?.name ?? 'Any site type'} · {countSteps(p.steps)} steps
+          <Tabs value={panelTab} onChange={setPanelTab}>
+            <Tabs.List>
+              <Tabs.Tab value="templates">Templates</Tabs.Tab>
+              <Tabs.Tab value="step-templates">Step Templates</Tabs.Tab>
+            </Tabs.List>
+          </Tabs>
+
+          {panelTab === 'templates' && (
+            <>
+              <div className={layout.panelHeader} style={{ marginTop: 12 }}>
+                <span className={layout.panelTitle}>Process Templates</span>
+                <ActionIcon onClick={handleAdd} variant="light">
+                  <IconPlus size={16} />
+                </ActionIcon>
+              </div>
+              <div className={layout.panelScroll}>
+                <Stack gap={4}>
+                  {processes.length === 0 && (
+                    <Text c="dimmed" size="sm" px="xs">
+                      No process templates yet.
+                    </Text>
+                  )}
+                  {processes.map((p) => {
+                    const st = siteTypes.find((s) => s.id === p.siteTypeId)
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        className={`${layout.itemRow} ${
+                          selected?.id === p.id ? layout.itemRowActive : ''
+                        }`}
+                        onClick={() => navigate(`/process-builder/${p.id}`)}
+                      >
+                        <div className={layout.itemMain}>
+                          <div className={layout.itemTitle}>{p.name}</div>
+                          <div className={layout.itemMeta}>
+                            {st?.name ?? 'Any site type'} · {countSteps(p.steps)} steps
+                          </div>
+                        </div>
+                      </button>
+                    )
+                  })}
+                </Stack>
+              </div>
+            </>
+          )}
+
+          {panelTab === 'step-templates' && (
+            <>
+              <div className={layout.panelHeader} style={{ marginTop: 12 }}>
+                <span className={layout.panelTitle}>Saved Steps</span>
+              </div>
+              <div className={layout.panelScroll}>
+                <Stack gap={4}>
+                  {stepTemplates.length === 0 && (
+                    <Text c="dimmed" size="sm" px="xs">
+                      No step templates yet. Save a step to create one.
+                    </Text>
+                  )}
+                  {stepTemplates.map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      className={`${layout.itemRow} ${
+                        selectedTemplate === t.id ? layout.itemRowActive : ''
+                      }`}
+                      onClick={() => setSelectedTemplate(t.id)}
+                    >
+                      <div className={layout.itemMain}>
+                        <div className={layout.itemTitle}>{t.name}</div>
                       </div>
-                    </div>
-                  </button>
-                )
-              })}
-            </Stack>
-          </div>
+                    </button>
+                  ))}
+                </Stack>
+              </div>
+            </>
+          )}
         </div>
 
         <div className={layout.panel}>
-          {selected ? (
-            <ProcessDetail
-              key={selected.id}
-              selected={selected}
-              siteTypes={siteTypes}
-              prompts={prompts}
-              checklists={checklists}
-              updateProcess={updateProcess}
-              updateProcessSteps={updateProcessSteps}
-              removeProcess={removeProcess}
-              onDeleted={() => navigate('/process-builder')}
-            />
+          {panelTab === 'templates' ? (
+            selected ? (
+              <ProcessDetail
+                key={selected.id}
+                selected={selected}
+                siteTypes={siteTypes}
+                prompts={prompts}
+                checklists={checklists}
+                stepTemplates={stepTemplates}
+                updateProcess={updateProcess}
+                updateProcessSteps={updateProcessSteps}
+                removeProcess={removeProcess}
+                addStepTemplate={addStepTemplate}
+                removeStepTemplate={removeStepTemplate}
+                onDeleted={() => navigate('/process-builder')}
+              />
+            ) : (
+              <div className={layout.emptyState}>
+                <Stack align="center" gap="xs">
+                  <Text>Select or create a process template.</Text>
+                  <Button leftSection={<IconPlus size={16} />} onClick={handleAdd}>
+                    New process
+                  </Button>
+                </Stack>
+              </div>
+            )
           ) : (
-            <div className={layout.emptyState}>
-              <Stack align="center" gap="xs">
-                <Text>Select or create a process template.</Text>
-                <Button leftSection={<IconPlus size={16} />} onClick={handleAdd}>
-                  New process
-                </Button>
-              </Stack>
-            </div>
+            selectedTemplate && stepTemplates.find((t) => t.id === selectedTemplate) ? (
+              <StepTemplateDetail
+                key={selectedTemplate}
+                template={stepTemplates.find((t) => t.id === selectedTemplate)!}
+                onUpdate={updateStepTemplate}
+                onDelete={removeStepTemplate}
+                prompts={prompts}
+                checklists={checklists}
+              />
+            ) : (
+              <div className={layout.emptyState}>
+                <Stack align="center" gap="xs">
+                  <Text>Select a step template to view and edit.</Text>
+                </Stack>
+              </div>
+            )
           )}
         </div>
       </div>
@@ -124,9 +202,12 @@ type ProcessDetailProps = {
   siteTypes: ReturnType<typeof useAppStore.getState>['siteTypes']
   prompts: ReturnType<typeof useAppStore.getState>['prompts']
   checklists: ReturnType<typeof useAppStore.getState>['checklists']
+  stepTemplates: ReturnType<typeof useAppStore.getState>['stepTemplates']
   updateProcess: ReturnType<typeof useAppStore.getState>['updateProcess']
   updateProcessSteps: ReturnType<typeof useAppStore.getState>['updateProcessSteps']
   removeProcess: ReturnType<typeof useAppStore.getState>['removeProcess']
+  addStepTemplate: ReturnType<typeof useAppStore.getState>['addStepTemplate']
+  removeStepTemplate: ReturnType<typeof useAppStore.getState>['removeStepTemplate']
   onDeleted: () => void
 }
 
@@ -135,9 +216,12 @@ function ProcessDetail({
   siteTypes,
   prompts,
   checklists,
+  stepTemplates,
   updateProcess,
   updateProcessSteps,
   removeProcess,
+  addStepTemplate,
+  removeStepTemplate,
   onDeleted,
 }: ProcessDetailProps) {
   const [name, setName] = useState(selected.name)
@@ -205,12 +289,173 @@ function ProcessDetail({
           steps={selected.steps}
           prompts={prompts}
           checklists={checklists}
+          stepTemplates={stepTemplates}
+          onAddStepTemplate={addStepTemplate}
+          onRemoveStepTemplate={removeStepTemplate}
           onChange={(next) => {
             void updateProcessSteps(selected.id, next).catch((e) =>
               notifications.show({ color: 'red', message: e?.message ?? 'Save failed' }),
             )
           }}
         />
+      </div>
+    </Stack>
+  )
+}
+
+function StepTemplateDetail({
+  template,
+  onUpdate,
+  onDelete,
+  prompts = [],
+  checklists = [],
+}: {
+  template: ReturnType<typeof useAppStore.getState>['stepTemplates'][number]
+  onUpdate: (id: string, patch: any) => Promise<void>
+  onDelete: (id: string) => Promise<void>
+  prompts?: ReturnType<typeof useAppStore.getState>['prompts']
+  checklists?: ReturnType<typeof useAppStore.getState>['checklists']
+}) {
+  const [name, setName] = useState(template.name)
+  const [step, setStep] = useState<ProcessStep>(template.step)
+
+  useEffect(() => {
+    setName(template.name)
+    setStep(template.step)
+  }, [template.id])
+
+  const dirty = name !== template.name || JSON.stringify(step) !== JSON.stringify(template.step)
+
+  const handleSave = async () => {
+    if (!dirty) return
+    try {
+      await onUpdate(template.id, { name, step })
+      notifications.show({ color: 'green', message: 'Template updated' })
+    } catch (e: any) {
+      notifications.show({ color: 'red', message: e?.message ?? 'Save failed' })
+    }
+  }
+
+  const handleDelete = async () => {
+    if (confirm(`Delete template "${template.name}"? Steps using this template will be unlinked but not deleted.`)) {
+      try {
+        await onDelete(template.id)
+        notifications.show({ color: 'green', message: 'Template deleted and unlinked from all steps' })
+      } catch (e: any) {
+        notifications.show({ color: 'red', message: e?.message ?? 'Delete failed' })
+      }
+    }
+  }
+
+  const handleStepPatch = (patch: Partial<ProcessStep>) => {
+    setStep((prev) => ({ ...prev, ...patch } as ProcessStep))
+  }
+
+  return (
+    <Stack style={{ height: '100%', overflow: 'hidden' }}>
+      <Group>
+        <TextInput
+          value={name}
+          onChange={(e) => setName(e.currentTarget.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') void handleSave()
+          }}
+          size="md"
+          style={{ flex: 1 }}
+          placeholder="Template name"
+        />
+        <Button onClick={handleSave} disabled={!dirty}>
+          Save
+        </Button>
+        <ActionIcon color="red" variant="light" onClick={handleDelete}>
+          <IconTrash size={16} />
+        </ActionIcon>
+      </Group>
+
+      <Title order={5} mt="xs">
+        Step Details
+      </Title>
+
+      <div style={{ flex: 1, overflow: 'auto' }}>
+        <Stack gap={12}>
+          <div>
+            <Text size="sm" fw={500} mb={4}>
+              Type
+            </Text>
+            <Badge>{step.type}</Badge>
+          </div>
+
+          <TextInput
+            label="Title"
+            size="xs"
+            value={step.title}
+            onChange={(e) => handleStepPatch({ title: e.currentTarget.value })}
+          />
+
+          {step.type === 'prompt' && (
+            <Select
+              label="Prompt"
+              placeholder="Choose prompt"
+              data={prompts.map((p) => ({ value: p.id, label: p.title || 'Untitled' }))}
+              value={(step as any).promptId ?? ''}
+              onChange={(v) => handleStepPatch({ promptId: v })}
+              clearable
+              size="xs"
+            />
+          )}
+
+          {step.type === 'instruction' && (
+            <textarea
+              style={{
+                width: '100%',
+                minHeight: '80px',
+                padding: '8px',
+                borderRadius: '4px',
+                border: '1px solid var(--border-subtle)',
+                fontFamily: 'inherit',
+                fontSize: '12px',
+              }}
+              value={(step as any).content ?? ''}
+              onChange={(e) => handleStepPatch({ content: e.currentTarget.value })}
+              placeholder="Instruction content"
+            />
+          )}
+
+          {step.type === 'checklist' && (
+            <Select
+              label="Checklist"
+              placeholder="Choose checklist"
+              data={checklists.map((c) => ({ value: c.id, label: c.name }))}
+              value={(step as any).templateId ?? ''}
+              onChange={(v) => handleStepPatch({ templateId: v })}
+              clearable
+              size="xs"
+            />
+          )}
+
+          <textarea
+            style={{
+              width: '100%',
+              minHeight: '60px',
+              padding: '8px',
+              borderRadius: '4px',
+              border: '1px solid var(--border-subtle)',
+              fontFamily: 'inherit',
+              fontSize: '12px',
+            }}
+            value={step.note ?? ''}
+            onChange={(e) => handleStepPatch({ note: e.currentTarget.value || undefined })}
+            placeholder="Instruction / hint (optional)"
+          />
+
+          <TextInput
+            label="Result key (optional)"
+            size="xs"
+            value={step.resultKey ?? ''}
+            onChange={(e) => handleStepPatch({ resultKey: e.currentTarget.value || undefined })}
+            placeholder="e.g. STEP1_RESULT"
+          />
+        </Stack>
       </div>
     </Stack>
   )

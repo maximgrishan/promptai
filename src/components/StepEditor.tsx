@@ -4,9 +4,11 @@ import {
   Button,
   Group,
   Menu,
+  Modal,
   Select,
   Stack,
   Text,
+  TextInput,
   Tooltip,
 } from '@mantine/core'
 import { BufferedTextInput, BufferedTextarea } from './BufferedInput'
@@ -22,6 +24,7 @@ import {
   IconStack2,
   IconAlignLeft,
   IconTrash,
+  IconBookmark,
 } from '@tabler/icons-react'
 import { useState } from 'react'
 import type {
@@ -34,6 +37,7 @@ import type {
   ProcessStep,
   Prompt,
   PromptStep,
+  StepTemplate,
   StepType,
 } from '../types/domain'
 import {
@@ -52,6 +56,9 @@ interface Props {
   steps: ProcessStep[]
   prompts: Prompt[]
   checklists: ChecklistTemplate[]
+  stepTemplates: StepTemplate[]
+  onAddStepTemplate: (name: string, step: ProcessStep) => Promise<StepTemplate>
+  onRemoveStepTemplate: (id: string) => Promise<void>
   onChange: (next: ProcessStep[]) => void
 }
 
@@ -63,13 +70,16 @@ const stepTypeMeta: Record<StepType, { label: string; icon: any }> = {
   branch: { label: 'Branch (choice)', icon: IconStack2 },
 }
 
-export function StepEditor({ steps, prompts, checklists, onChange }: Props) {
+export function StepEditor({ steps, prompts, checklists, stepTemplates, onAddStepTemplate, onRemoveStepTemplate, onChange }: Props) {
   return (
     <StepList
       steps={steps}
       path={[]}
       prompts={prompts}
       checklists={checklists}
+      stepTemplates={stepTemplates}
+      onAddStepTemplate={onAddStepTemplate}
+      onRemoveStepTemplate={onRemoveStepTemplate}
       onChange={onChange}
       rootSteps={steps}
     />
@@ -81,9 +91,18 @@ interface ListProps extends Props {
   rootSteps: ProcessStep[]
 }
 
-function StepList({ steps, path, prompts, checklists, onChange, rootSteps }: ListProps) {
+function StepList({ steps, path, prompts, checklists, stepTemplates, onAddStepTemplate, onRemoveStepTemplate, onChange, rootSteps }: ListProps) {
   const handleAdd = (type: StepType) => {
     onChange(addStep(rootSteps, path, newStep(type)))
+  }
+
+  const handleAddFromTemplate = (template: StepTemplate) => {
+    const newStep = { 
+      ...template.step, 
+      id: Math.random().toString(36).substr(2, 9),
+      stepTemplateId: template.id 
+    }
+    onChange(addStep(rootSteps, path, newStep))
   }
 
   return (
@@ -96,6 +115,9 @@ function StepList({ steps, path, prompts, checklists, onChange, rootSteps }: Lis
           rootSteps={rootSteps}
           prompts={prompts}
           checklists={checklists}
+          stepTemplates={stepTemplates}
+          onAddStepTemplate={onAddStepTemplate}
+          onRemoveStepTemplate={onRemoveStepTemplate}
           onChange={onChange}
         />
       ))}
@@ -120,6 +142,16 @@ function StepList({ steps, path, prompts, checklists, onChange, rootSteps }: Lis
               </Menu.Item>
             )
           })}
+          {stepTemplates.length > 0 && <Menu.Divider />}
+          {stepTemplates.map((template) => (
+            <Menu.Item
+              key={template.id}
+              leftSection={<IconBookmark size={14} />}
+              onClick={() => handleAddFromTemplate(template)}
+            >
+              {template.name}
+            </Menu.Item>
+          ))}
         </Menu.Dropdown>
       </Menu>
     </Stack>
@@ -132,6 +164,9 @@ function StepCard({
   rootSteps,
   prompts,
   checklists,
+  stepTemplates,
+  onAddStepTemplate,
+  onRemoveStepTemplate,
   onChange,
 }: {
   step: ProcessStep
@@ -139,74 +174,118 @@ function StepCard({
   rootSteps: ProcessStep[]
   prompts: Prompt[]
   checklists: ChecklistTemplate[]
+  stepTemplates: StepTemplate[]
+  onAddStepTemplate: (name: string, step: ProcessStep) => Promise<StepTemplate>
+  onRemoveStepTemplate: (id: string) => Promise<void>
   onChange: (next: ProcessStep[]) => void
 }) {
   const Icon = stepTypeMeta[step.type].icon
+  const [saveModalOpen, setSaveModalOpen] = useState(false)
+  const [templateName, setTemplateName] = useState(step.title)
+
+  const linkedTemplate = step.stepTemplateId ? stepTemplates.find((t) => t.id === step.stepTemplateId) : null
+  const displayStep = linkedTemplate ? linkedTemplate.step : step
 
   const handlePatch = (patch: Partial<ProcessStep>) => {
     onChange(updateStep(rootSteps, path, step.id, patch))
   }
 
-  return (
-    <div
-      style={{
-        background: 'var(--bg-elevated)',
-        border: '1px solid var(--border-subtle)',
-        borderRadius: 12,
-        padding: 14,
-      }}
-    >
-      <Group gap="xs" mb="sm" align="center">
-        <IconGripVertical size={14} style={{ color: 'var(--text-muted)' }} />
-        <Icon size={16} style={{ color: 'var(--accent)' }} />
-        <Badge variant="light" size="xs">
-          {stepTypeMeta[step.type].label}
-        </Badge>
-        <BufferedTextInput
-          size="xs"
-          value={step.title}
-          onCommit={(v) => handlePatch({ title: v })}
-          style={{ flex: 1 }}
-        />
-        <Tooltip label="Move up">
-          <ActionIcon
-            variant="subtle"
-            size="sm"
-            onClick={() => onChange(moveStep(rootSteps, path, step.id, -1))}
-          >
-            <IconArrowUp size={14} />
-          </ActionIcon>
-        </Tooltip>
-        <Tooltip label="Move down">
-          <ActionIcon
-            variant="subtle"
-            size="sm"
-            onClick={() => onChange(moveStep(rootSteps, path, step.id, 1))}
-          >
-            <IconArrowDown size={14} />
-          </ActionIcon>
-        </Tooltip>
-        <ActionIcon
-          variant="subtle"
-          color="red"
-          size="sm"
-          onClick={() => onChange(removeStep(rootSteps, path, step.id))}
-        >
-          <IconTrash size={14} />
-        </ActionIcon>
-      </Group>
+  const handleSaveAsTemplate = async () => {
+    if (!templateName.trim()) return
+    try {
+      if (step.stepTemplateId) {
+        const cleanStep = { ...step, id: Math.random().toString(36).substr(2, 9) }
+        await onAddStepTemplate(templateName.trim(), cleanStep)
+      } else {
+        const cleanStep = { ...step, id: Math.random().toString(36).substr(2, 9) }
+        const template = await onAddStepTemplate(templateName.trim(), cleanStep)
+        handlePatch({ stepTemplateId: template.id })
+      }
+      setSaveModalOpen(false)
+      setTemplateName(step.title)
+    } catch (e) {
+      console.error('Failed to save template:', e)
+    }
+  }
 
-      {step.type === 'prompt' && (
-        <PromptStepConfig step={step} prompts={prompts} onPatch={handlePatch} />
+  return (
+    <>
+      <div
+        style={{
+          background: 'var(--bg-elevated)',
+          border: '1px solid var(--border-subtle)',
+          borderRadius: 12,
+          padding: 14,
+        }}
+      >
+        <Group gap="xs" mb="sm" align="center">
+          <IconGripVertical size={14} style={{ color: 'var(--text-muted)' }} />
+          <Icon size={16} style={{ color: 'var(--accent)' }} />
+          <Badge variant="light" size="xs">
+            {stepTypeMeta[step.type].label}
+          </Badge>
+          <BufferedTextInput
+            size="xs"
+            value={displayStep.title}
+            onCommit={(v) => handlePatch({ title: v })}
+            style={{ flex: 1 }}
+            disabled={!!step.stepTemplateId}
+          />
+          <Tooltip label={step.stepTemplateId ? 'Click to unlink from template' : 'Save as template'}>
+            <ActionIcon
+              variant={step.stepTemplateId ? 'filled' : 'subtle'}
+              size="sm"
+              color={step.stepTemplateId ? 'violet' : undefined}
+              onClick={() => {
+                if (step.stepTemplateId) {
+                  handlePatch({ stepTemplateId: undefined })
+                } else {
+                  setSaveModalOpen(true)
+                }
+              }}
+            >
+              <IconBookmark size={14} />
+            </ActionIcon>
+          </Tooltip>
+          <Tooltip label="Move up">
+            <ActionIcon
+              variant="subtle"
+              size="sm"
+              onClick={() => onChange(moveStep(rootSteps, path, step.id, -1))}
+            >
+              <IconArrowUp size={14} />
+            </ActionIcon>
+          </Tooltip>
+          <Tooltip label="Move down">
+            <ActionIcon
+              variant="subtle"
+              size="sm"
+              onClick={() => onChange(moveStep(rootSteps, path, step.id, 1))}
+            >
+              <IconArrowDown size={14} />
+            </ActionIcon>
+          </Tooltip>
+          <ActionIcon
+            variant="subtle"
+            color="red"
+            size="sm"
+            onClick={() => onChange(removeStep(rootSteps, path, step.id))}
+          >
+            <IconTrash size={14} />
+          </ActionIcon>
+        </Group>
+
+      {displayStep.type === 'prompt' && (
+        <PromptStepConfig step={displayStep as any} prompts={prompts} onPatch={handlePatch} disabled={!!step.stepTemplateId} />
       )}
-      {step.type === 'instruction' && (
-        <InstructionStepConfig step={step} onPatch={handlePatch} />
+      {displayStep.type === 'instruction' && (
+        <InstructionStepConfig step={displayStep as any} onPatch={handlePatch} disabled={!!step.stepTemplateId} />
       )}
-      {step.type === 'data_form' && (
-        <DataFormStepConfig step={step} onPatch={handlePatch} />
+      {displayStep.type === 'data_form' && (
+        <DataFormStepConfig step={displayStep as any} onPatch={handlePatch} disabled={!!step.stepTemplateId} />
       )}
-      {step.type === 'checklist' && (
-        <ChecklistStepConfig step={step} checklists={checklists} onPatch={handlePatch} />
+      {displayStep.type === 'checklist' && (
+        <ChecklistStepConfig step={displayStep as any} checklists={checklists} onPatch={handlePatch} disabled={!!step.stepTemplateId} />
       )}
       {step.type === 'branch' && (
         <BranchStepConfig
@@ -215,33 +294,64 @@ function StepCard({
           rootSteps={rootSteps}
           prompts={prompts}
           checklists={checklists}
+          stepTemplates={stepTemplates}
+          onAddStepTemplate={onAddStepTemplate}
+          onRemoveStepTemplate={onRemoveStepTemplate}
           onPatch={handlePatch}
           onChange={onChange}
         />
       )}
 
-      <BufferedTextarea
-        label="Instruction / hint (optional)"
-        description="Use **KEY** for data substitution and [[text]] for click-to-copy fragments."
-        placeholder="Shown in Process for this step"
-        autosize
-        minRows={2}
-        size="xs"
-        mt="xs"
-        value={step.note ?? ''}
-        onCommit={(v) => handlePatch({ note: v.trim() || undefined })}
-      />
+        <BufferedTextarea
+          label="Instruction / hint (optional)"
+          description="Use **KEY** for data substitution and [[text]] for click-to-copy fragments."
+          placeholder="Shown in Process for this step"
+          autosize
+          minRows={2}
+          size="xs"
+          mt="xs"
+          value={displayStep.note ?? ''}
+          onCommit={(v) => handlePatch({ note: v.trim() || undefined })}
+          disabled={!!step.stepTemplateId}
+        />
 
-      <BufferedTextInput
-        label="Result key (optional)"
-        description="If set, a result field is shown on Process and saved as project.data[KEY] for reuse in later steps."
-        placeholder="e.g. STEP1_RESULT"
-        size="xs"
-        mt="xs"
-        value={step.resultKey ?? ''}
-        onCommit={(v) => handlePatch({ resultKey: v.trim() || undefined })}
-      />
-    </div>
+        <BufferedTextInput
+          label="Result key (optional)"
+          description="If set, a result field is shown on Process and saved as project.data[KEY] for reuse in later steps."
+          placeholder="e.g. STEP1_RESULT"
+          size="xs"
+          mt="xs"
+          value={displayStep.resultKey ?? ''}
+          onCommit={(v) => handlePatch({ resultKey: v.trim() || undefined })}
+          disabled={!!step.stepTemplateId}
+        />
+      </div>
+
+      <Modal opened={saveModalOpen} onClose={() => setSaveModalOpen(false)} title={step.stepTemplateId ? 'Update template' : 'Save as template'}>
+        <Stack>
+          {step.stepTemplateId && (
+            <Text size="sm" c="dimmed">
+              This step is linked to a template. Changes will be saved to the template.
+            </Text>
+          )}
+          <TextInput
+            label="Template name"
+            placeholder="e.g. Common setup step"
+            value={templateName}
+            onChange={(e) => setTemplateName(e.currentTarget.value)}
+            autoFocus
+          />
+          <Group justify="flex-end">
+            <Button variant="default" onClick={() => setSaveModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button onClick={handleSaveAsTemplate} disabled={!templateName.trim()}>
+              {step.stepTemplateId ? 'Update' : 'Save'}
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
+    </>
   )
 }
 
@@ -249,10 +359,12 @@ function PromptStepConfig({
   step,
   prompts,
   onPatch,
+  disabled = false,
 }: {
   step: PromptStep
   prompts: Prompt[]
   onPatch: (p: Partial<PromptStep>) => void
+  disabled?: boolean
 }) {
   return (
     <Select
@@ -263,6 +375,7 @@ function PromptStepConfig({
       onChange={(v) => onPatch({ promptId: v })}
       clearable
       size="xs"
+      disabled={disabled}
     />
   )
 }
@@ -270,9 +383,11 @@ function PromptStepConfig({
 function InstructionStepConfig({
   step,
   onPatch,
+  disabled = false,
 }: {
   step: InstructionStep
   onPatch: (p: Partial<InstructionStep>) => void
+  disabled?: boolean
 }) {
   return (
     <BufferedTextarea
@@ -284,6 +399,7 @@ function InstructionStepConfig({
       value={step.content}
       onCommit={(v) => onPatch({ content: v })}
       size="xs"
+      disabled={disabled}
     />
   )
 }
@@ -291,9 +407,11 @@ function InstructionStepConfig({
 function DataFormStepConfig({
   step,
   onPatch,
+  disabled = false,
 }: {
   step: DataFormStep
   onPatch: (p: Partial<DataFormStep>) => void
+  disabled?: boolean
 }) {
   const updateField = (id: string, patch: Partial<DataFormField>) => {
     onPatch({ fields: step.fields.map((f) => (f.id === id ? { ...f, ...patch } : f)) })
@@ -399,10 +517,12 @@ function ChecklistStepConfig({
   step,
   checklists,
   onPatch,
+  disabled = false,
 }: {
   step: ChecklistStep
   checklists: ChecklistTemplate[]
   onPatch: (p: Partial<ChecklistStep>) => void
+  disabled?: boolean
 }) {
   return (
     <Select
@@ -413,6 +533,7 @@ function ChecklistStepConfig({
       onChange={(v) => onPatch({ templateId: v })}
       clearable
       size="xs"
+      disabled={disabled}
     />
   )
 }
@@ -423,6 +544,9 @@ function BranchStepConfig({
   rootSteps,
   prompts,
   checklists,
+  stepTemplates,
+  onAddStepTemplate,
+  onRemoveStepTemplate,
   onPatch,
   onChange,
 }: {
@@ -431,6 +555,9 @@ function BranchStepConfig({
   rootSteps: ProcessStep[]
   prompts: Prompt[]
   checklists: ChecklistTemplate[]
+  stepTemplates: StepTemplate[]
+  onAddStepTemplate: (name: string, step: ProcessStep) => Promise<StepTemplate>
+  onRemoveStepTemplate: (id: string) => Promise<void>
   onPatch: (p: Partial<BranchStep>) => void
   onChange: (next: ProcessStep[]) => void
 }) {
@@ -524,6 +651,9 @@ function BranchStepConfig({
               rootSteps={rootSteps}
               prompts={prompts}
               checklists={checklists}
+              stepTemplates={stepTemplates}
+              onAddStepTemplate={onAddStepTemplate}
+              onRemoveStepTemplate={onRemoveStepTemplate}
               onChange={onChange}
             />
           </div>

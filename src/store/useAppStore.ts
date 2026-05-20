@@ -11,9 +11,27 @@ import type {
   ProjectProgressEntry,
   Prompt,
   SiteType,
+  StepTemplate,
 } from '../types/domain'
 
 type Status = 'idle' | 'loading' | 'ready' | 'error'
+
+function updateStepsWithTemplateInMemory(steps: ProcessStep[], templateId: string, newStep: ProcessStep): ProcessStep[] {
+  return steps.map((step) => {
+    let updated = { ...step }
+    if (updated.stepTemplateId === templateId) {
+      updated = { ...newStep, id: step.id, stepTemplateId: templateId }
+    }
+    if (step.type === 'branch') {
+      const branchStep = updated as any
+      branchStep.options = branchStep.options.map((opt: any) => ({
+        ...opt,
+        steps: updateStepsWithTemplateInMemory(opt.steps, templateId, newStep),
+      }))
+    }
+    return updated
+  })
+}
 
 interface AppState {
   status: Status
@@ -24,6 +42,7 @@ interface AppState {
   placeholders: Placeholder[]
   prompts: Prompt[]
   checklists: ChecklistTemplate[]
+  stepTemplates: StepTemplate[]
   processes: ProcessTemplate[]
   projects: Project[]
 
@@ -54,6 +73,11 @@ interface AppState {
   updateChecklist: (id: string, patch: Partial<ChecklistTemplate>) => Promise<void>
   removeChecklist: (id: string) => Promise<void>
 
+  // step templates
+  addStepTemplate: (name: string, step: ProcessStep) => Promise<StepTemplate>
+  updateStepTemplate: (id: string, patch: Partial<StepTemplate>) => Promise<void>
+  removeStepTemplate: (id: string) => Promise<void>
+
   // processes
   addProcess: (p: Omit<ProcessTemplate, 'id'>) => Promise<ProcessTemplate>
   updateProcess: (id: string, patch: Partial<ProcessTemplate>) => Promise<void>
@@ -80,6 +104,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   placeholders: [],
   prompts: [],
   checklists: [],
+  stepTemplates: [],
   processes: [],
   projects: [],
 
@@ -87,13 +112,14 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (get().status === 'loading' || get().status === 'ready') return
     set({ status: 'loading', error: null })
     try {
-      const [siteTypes, countries, placeholders, prompts, checklists, processes, projects] =
+      const [siteTypes, countries, placeholders, prompts, checklists, stepTemplates, processes, projects] =
         await Promise.all([
           api.listSiteTypes(),
           api.listCountries(),
           api.listPlaceholders(),
           api.listPrompts(),
           api.listChecklists(),
+          api.listStepTemplates(),
           api.listProcesses(),
           api.listProjects(),
         ])
@@ -104,6 +130,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         placeholders,
         prompts,
         checklists,
+        stepTemplates,
         processes,
         projects,
       })
@@ -196,6 +223,36 @@ export const useAppStore = create<AppState>((set, get) => ({
   async removeChecklist(id) {
     await withNotify(() => api.deleteChecklist(id), 'Checklist deleted')
     set({ checklists: get().checklists.filter((c) => c.id !== id) })
+  },
+
+  // ---- step templates ----
+  async addStepTemplate(name, step) {
+    const created = await withNotify(() => api.createStepTemplate(name, step), 'Step template created')
+    set({ stepTemplates: [...get().stepTemplates, created] })
+    return created
+  },
+  async updateStepTemplate(id, patch) {
+    await withNotify(() => api.updateStepTemplate(id, patch))
+    
+    const updatedTemplates = get().stepTemplates.map((s) => (s.id === id ? { ...s, ...patch } : s))
+    
+    if (patch.step !== undefined) {
+      const updatedProcesses = get().processes.map((proc) => ({
+        ...proc,
+        steps: updateStepsWithTemplateInMemory(proc.steps, id, patch.step!),
+      }))
+      set({
+        stepTemplates: updatedTemplates,
+        processes: updatedProcesses,
+      })
+    } else {
+      set({ stepTemplates: updatedTemplates })
+    }
+  },
+  async removeStepTemplate(id) {
+    await withNotify(() => api.unlinkStepTemplate(id), 'Step template unlinked from all steps')
+    await api.deleteStepTemplate(id)
+    set({ stepTemplates: get().stepTemplates.filter((s) => s.id !== id) })
   },
 
   // ---- processes ----
