@@ -178,6 +178,7 @@ function CreateProjectModal({
 }) {
   const siteTypes = useAppStore((s) => s.siteTypes)
   const processes = useAppStore((s) => s.processes)
+  const projects = useAppStore((s) => s.projects)
   const [name, setName] = useState('')
   const [siteTypeId, setSiteTypeId] = useState<string | null>(null)
   const [processTemplateId, setProcessTemplateId] = useState<string | null>(null)
@@ -186,9 +187,19 @@ function CreateProjectModal({
     (p) => !p.siteTypeId || p.siteTypeId === siteTypeId,
   )
 
+  const generateProjectName = (typeId: string | null) => {
+    if (!typeId) return ''
+    const siteType = siteTypes.find((s) => s.id === typeId)
+    if (!siteType) return ''
+    const projectsOfType = projects.filter((p) => p.siteTypeId === typeId)
+    const nextNumber = projectsOfType.length + 1
+    return `${siteType.name} #${nextNumber}`
+  }
+
   const handleSubmit = () => {
-    if (!name.trim() || !siteTypeId) return
-    onCreate({ name: name.trim(), siteTypeId, processTemplateId })
+    if (!siteTypeId) return
+    const finalName = name.trim() || generateProjectName(siteTypeId)
+    onCreate({ name: finalName, siteTypeId, processTemplateId })
     setName('')
     setSiteTypeId(null)
     setProcessTemplateId(null)
@@ -198,8 +209,8 @@ function CreateProjectModal({
     <Modal opened={opened} onClose={onClose} title="New project" centered>
       <Stack>
         <TextInput
-          label="Project name"
-          placeholder="My new site"
+          label="Project name (optional)"
+          placeholder={siteTypeId ? generateProjectName(siteTypeId) : 'My new site'}
           value={name}
           onChange={(e) => setName(e.currentTarget.value)}
           autoFocus
@@ -225,7 +236,7 @@ function CreateProjectModal({
           <Button variant="default" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={handleSubmit} disabled={!name.trim() || !siteTypeId}>
+          <Button onClick={handleSubmit} disabled={!siteTypeId}>
             Create
           </Button>
         </Group>
@@ -264,11 +275,22 @@ function ProjectDetail({
   const nameDirty = name !== project.name
 
   const countries = useAppStore((s) => s.countries)
+  const allProjects = useAppStore((s) => s.projects)
   const dataKeys = useMemo(() => Object.keys(project.data), [project.data])
+
+  const generateProjectName = (typeId: string | null) => {
+    if (!typeId) return ''
+    const siteType = siteTypes.find((s) => s.id === typeId)
+    if (!siteType) return ''
+    const projectsOfType = allProjects.filter((p) => p.siteTypeId === typeId)
+    const nextNumber = projectsOfType.length + 1
+    return `${siteType.name} #${nextNumber}`
+  }
 
   const commitField = (key: string, value: string) => {
     if ((project.data[key] ?? '') === value) return
-    void onDataChange({ ...project.data, [key]: value })
+    const finalValue = key === 'PROJECT_NAME' && !value.trim() ? generateProjectName(project.siteTypeId) : value
+    void onDataChange({ ...project.data, [key]: finalValue })
   }
 
   const removeField = (key: string) => {
@@ -333,12 +355,14 @@ function ProjectDetail({
       </Text>
 
       <Stack gap={10} style={{ overflow: 'auto', flex: 1 }}>
+
         {dataKeys.length === 0 && (
           <Text c="dimmed" size="sm">
             No data yet. Run the project process to fill placeholders.
           </Text>
         )}
         {dataKeys.map((k) => {
+          if (k === 'PROJECT_NAME') return null
           const mask = maskForKey(k, project.data, countries)
           const value = project.data[k] ?? ''
           const copyIcon = value ? (

@@ -116,6 +116,27 @@ function Runner({
   const setStepProgress = useAppStore((s) => s.setStepProgress)
   const setProjectData = useAppStore((s) => s.setProjectData)
 
+  const siteTypes = useAppStore((s) => s.siteTypes)
+  const allProjects = useAppStore((s) => s.projects)
+
+  const generateProjectName = (typeId: string | null) => {
+    if (!typeId) return ''
+    const siteType = siteTypes.find((s) => s.id === typeId)
+    if (!siteType) return ''
+    const projectsOfType = allProjects.filter((p) => p.siteTypeId === typeId)
+    const nextNumber = projectsOfType.length + 1
+    return `${siteType.name} #${nextNumber}`
+  }
+
+  const handleDataChange = (data: Record<string, string>) => {
+    setProjectData(project.id, data)
+    const projectNameValue = data['PROJECT_NAME']?.trim()
+    const finalName = projectNameValue || generateProjectName(project.siteTypeId)
+    if (finalName && finalName !== project.name) {
+      updateProject(project.id, { name: finalName })
+    }
+  }
+
   const template = processes.find((p) => p.id === project.processTemplateId) ?? null
 
   const choices = useMemo(() => {
@@ -242,7 +263,7 @@ function Runner({
       <div className={layout.panel} style={{ overflow: 'auto' }}>
         <SidePanel
           project={project}
-          onChange={(data) => setProjectData(project.id, data)}
+          onChange={handleDataChange}
         />
       </div>
     </div>
@@ -301,17 +322,45 @@ function ProjectDataPanel({
 
   const keys = useMemo(() => {
     const set = new Set<string>(projectPlaceholders.map((p) => p.name))
-    Object.keys(project.data).forEach((k) => set.add(k))
+    Object.keys(project.data).forEach((k) => {
+      if (k !== 'PROJECT_NAME') set.add(k)
+    })
     return Array.from(set)
   }, [projectPlaceholders, project.data])
 
+  const siteTypes = useAppStore((s) => s.siteTypes)
+  const allProjects = useAppStore((s) => s.projects)
+
+  const generateProjectName = (typeId: string | null) => {
+    if (!typeId) return ''
+    const siteType = siteTypes.find((s) => s.id === typeId)
+    if (!siteType) return ''
+    const projectsOfType = allProjects.filter((p) => p.siteTypeId === typeId)
+    const nextNumber = projectsOfType.length + 1
+    return `${siteType.name} #${nextNumber}`
+  }
+
   const commit = (key: string, value: string) => {
     if ((project.data[key] ?? '') === value) return
-    onChange({ ...project.data, [key]: value })
+    if (key === 'PROJECT_NAME' && !value.trim()) {
+      const generatedName = generateProjectName(project.siteTypeId)
+      onChange({ ...project.data, [key]: generatedName })
+    } else {
+      onChange({ ...project.data, [key]: value })
+    }
   }
+
+  const projectNameValue = project.data['PROJECT_NAME'] ?? project.name ?? ''
 
   return (
     <Stack gap={8}>
+      <BufferedTextInput
+        label="PROJECT_NAME"
+        size="xs"
+        value={projectNameValue}
+        onCommit={(v) => commit('PROJECT_NAME', v)}
+      />
+
       {keys.length === 0 && (
         <Text c="dimmed" size="sm">
           No placeholders defined. Add some in Settings or fill data via timeline steps.
