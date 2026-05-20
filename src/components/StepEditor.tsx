@@ -89,9 +89,10 @@ export function StepEditor({ steps, prompts, checklists, stepTemplates, onAddSte
 export interface ListProps extends Props {
   path: StepPath
   rootSteps: ProcessStep[]
+  disabled?: boolean
 }
 
-export function StepList({ steps, path, prompts, checklists, stepTemplates, onAddStepTemplate, onRemoveStepTemplate, onChange, rootSteps }: ListProps) {
+export function StepList({ steps, path, prompts, checklists, stepTemplates, onAddStepTemplate, onRemoveStepTemplate, onChange, rootSteps, disabled = false }: ListProps) {
   const handleAdd = (type: StepType) => {
     onChange(addStep(rootSteps, path, newStep(type)))
   }
@@ -119,10 +120,11 @@ export function StepList({ steps, path, prompts, checklists, stepTemplates, onAd
           onAddStepTemplate={onAddStepTemplate}
           onRemoveStepTemplate={onRemoveStepTemplate}
           onChange={onChange}
+          disabled={disabled}
         />
       ))}
 
-      <Menu position="bottom-start">
+      {!disabled && <Menu position="bottom-start">
         <Menu.Target>
           <Button
             variant="light"
@@ -153,7 +155,7 @@ export function StepList({ steps, path, prompts, checklists, stepTemplates, onAd
             </Menu.Item>
           ))}
         </Menu.Dropdown>
-      </Menu>
+      </Menu>}
     </Stack>
   )
 }
@@ -168,6 +170,7 @@ function StepCard({
   onAddStepTemplate,
   onRemoveStepTemplate,
   onChange,
+  disabled = false,
 }: {
   step: ProcessStep
   path: StepPath
@@ -178,6 +181,7 @@ function StepCard({
   onAddStepTemplate: (name: string, step: ProcessStep) => Promise<StepTemplate>
   onRemoveStepTemplate: (id: string) => Promise<void>
   onChange: (next: ProcessStep[]) => void
+  disabled?: boolean
 }) {
   const Icon = stepTypeMeta[step.type].icon
   const [saveModalOpen, setSaveModalOpen] = useState(false)
@@ -229,7 +233,7 @@ function StepCard({
             value={displayStep.title}
             onCommit={(v) => handlePatch({ title: v })}
             style={{ flex: 1 }}
-            disabled={!!step.stepTemplateId}
+            disabled={disabled || !!step.stepTemplateId}
           />
           <Tooltip label={step.stepTemplateId ? 'Click to unlink from template' : 'Save as template'}>
             <ActionIcon
@@ -247,7 +251,7 @@ function StepCard({
               <IconBookmark size={14} />
             </ActionIcon>
           </Tooltip>
-          <Tooltip label="Move up">
+          {!disabled && <Tooltip label="Move up">
             <ActionIcon
               variant="subtle"
               size="sm"
@@ -255,8 +259,8 @@ function StepCard({
             >
               <IconArrowUp size={14} />
             </ActionIcon>
-          </Tooltip>
-          <Tooltip label="Move down">
+          </Tooltip>}
+          {!disabled && <Tooltip label="Move down">
             <ActionIcon
               variant="subtle"
               size="sm"
@@ -264,28 +268,28 @@ function StepCard({
             >
               <IconArrowDown size={14} />
             </ActionIcon>
-          </Tooltip>
-          <ActionIcon
+          </Tooltip>}
+          {!disabled && <ActionIcon
             variant="subtle"
             color="red"
             size="sm"
             onClick={() => onChange(removeStep(rootSteps, path, step.id))}
           >
             <IconTrash size={14} />
-          </ActionIcon>
+          </ActionIcon>}
         </Group>
 
       {displayStep.type === 'prompt' && (
-        <PromptStepConfig step={displayStep as any} prompts={prompts} onPatch={handlePatch} />
+        <PromptStepConfig step={displayStep as any} prompts={prompts} onPatch={handlePatch} disabled={disabled || !!step.stepTemplateId} />
       )}
       {displayStep.type === 'instruction' && (
-        <InstructionStepConfig step={displayStep as any} onPatch={handlePatch} />
+        <InstructionStepConfig step={displayStep as any} onPatch={handlePatch} disabled={disabled || !!step.stepTemplateId} />
       )}
       {displayStep.type === 'data_form' && (
-        <DataFormStepConfig step={displayStep as any} onPatch={handlePatch} />
+        <DataFormStepConfig step={displayStep as any} onPatch={handlePatch} disabled={disabled || !!step.stepTemplateId} />
       )}
       {displayStep.type === 'checklist' && (
-        <ChecklistStepConfig step={displayStep as any} checklists={checklists} onPatch={handlePatch} />
+        <ChecklistStepConfig step={displayStep as any} checklists={checklists} onPatch={handlePatch} disabled={disabled || !!step.stepTemplateId} />
       )}
       {step.type === 'branch' && (
         <BranchStepConfig
@@ -299,6 +303,7 @@ function StepCard({
           onRemoveStepTemplate={onRemoveStepTemplate}
           onPatch={handlePatch}
           onChange={onChange}
+          disabled={disabled || !!step.stepTemplateId}
         />
       )}
 
@@ -312,7 +317,7 @@ function StepCard({
           mt="xs"
           value={displayStep.note ?? ''}
           onCommit={(v) => handlePatch({ note: v.trim() || undefined })}
-          disabled={!!step.stepTemplateId}
+          disabled={disabled || !!step.stepTemplateId}
         />
 
         <BufferedTextInput
@@ -323,7 +328,7 @@ function StepCard({
           mt="xs"
           value={displayStep.resultKey ?? ''}
           onCommit={(v) => handlePatch({ resultKey: v.trim() || undefined })}
-          disabled={!!step.stepTemplateId}
+          disabled={disabled || !!step.stepTemplateId}
         />
       </div>
 
@@ -453,6 +458,7 @@ export function DataFormStepConfig({
             value={f.label}
             onCommit={(v) => updateField(f.id, { label: v })}
             style={{ flex: 1 }}
+            disabled={disabled}
           />
           <BufferedTextInput
             label="Key"
@@ -460,6 +466,7 @@ export function DataFormStepConfig({
             value={f.key}
             onCommit={(v) => updateField(f.id, { key: v })}
             w={120}
+            disabled={disabled}
           />
           <Select
             label="Type"
@@ -473,6 +480,7 @@ export function DataFormStepConfig({
             value={f.type}
             onChange={(v) => v && updateField(f.id, { type: v as DataFormField['type'] })}
             w={120}
+            disabled={disabled}
           />
           <BufferedTextInput
             label="Hint"
@@ -482,8 +490,9 @@ export function DataFormStepConfig({
             value={f.note ?? ''}
             onCommit={(v) => updateField(f.id, { note: v.trim() || undefined })}
             style={{ flex: 1 }}
+            disabled={disabled}
           />
-          <Tooltip label="Move up">
+          {!disabled && <Tooltip label="Move up">
             <ActionIcon
               variant="subtle"
               size="sm"
@@ -491,8 +500,8 @@ export function DataFormStepConfig({
             >
               <IconArrowUp size={14} />
             </ActionIcon>
-          </Tooltip>
-          <Tooltip label="Move down">
+          </Tooltip>}
+          {!disabled && <Tooltip label="Move down">
             <ActionIcon
               variant="subtle"
               size="sm"
@@ -500,15 +509,15 @@ export function DataFormStepConfig({
             >
               <IconArrowDown size={14} />
             </ActionIcon>
-          </Tooltip>
-          <ActionIcon variant="subtle" color="red" onClick={() => removeField(f.id)}>
+          </Tooltip>}
+          {!disabled && <ActionIcon variant="subtle" color="red" onClick={() => removeField(f.id)}>
             <IconTrash size={14} />
-          </ActionIcon>
+          </ActionIcon>}
         </Group>
       ))}
-      <Button variant="subtle" size="xs" leftSection={<IconPlus size={12} />} onClick={addField}>
+      {!disabled && <Button variant="subtle" size="xs" leftSection={<IconPlus size={12} />} onClick={addField}>
         Add field
-      </Button>
+      </Button>}
     </Stack>
   )
 }
@@ -549,6 +558,7 @@ export function BranchStepConfig({
   onRemoveStepTemplate,
   onPatch,
   onChange,
+  disabled = false,
 }: {
   step: BranchStep
   path: StepPath
@@ -560,6 +570,7 @@ export function BranchStepConfig({
   onRemoveStepTemplate: (id: string) => Promise<void>
   onPatch: (p: Partial<BranchStep>) => void
   onChange: (next: ProcessStep[]) => void
+  disabled?: boolean
 }) {
   const [activeOpt, setActiveOpt] = useState<string>(step.options[0]?.id ?? '')
   const active = step.options.find((o) => o.id === activeOpt) ?? step.options[0]
@@ -573,6 +584,7 @@ export function BranchStepConfig({
         value={step.dataKey}
         onCommit={(v) => onPatch({ dataKey: v })}
         w={220}
+        disabled={disabled}
       />
 
       <Group gap={6}>
@@ -586,13 +598,15 @@ export function BranchStepConfig({
             {o.label}
           </Button>
         ))}
-        <ActionIcon
-          size="sm"
-          variant="light"
-          onClick={() => onChange(addBranchOption(rootSteps, path, step.id))}
-        >
-          <IconPlus size={14} />
-        </ActionIcon>
+        {!disabled && (
+          <ActionIcon
+            size="sm"
+            variant="light"
+            onClick={() => onChange(addBranchOption(rootSteps, path, step.id))}
+          >
+            <IconPlus size={14} />
+          </ActionIcon>
+        )}
       </Group>
 
       {active && (
@@ -608,6 +622,7 @@ export function BranchStepConfig({
                 )
               }
               style={{ flex: 1 }}
+              disabled={disabled}
             />
             <BufferedTextInput
               label="Stored value"
@@ -619,8 +634,9 @@ export function BranchStepConfig({
                 )
               }
               w={160}
+              disabled={disabled}
             />
-            {step.options.length > 1 && (
+            {step.options.length > 1 && !disabled && (
               <ActionIcon
                 color="red"
                 variant="subtle"
@@ -655,6 +671,7 @@ export function BranchStepConfig({
               onAddStepTemplate={onAddStepTemplate}
               onRemoveStepTemplate={onRemoveStepTemplate}
               onChange={onChange}
+              disabled={disabled}
             />
           </div>
         </Stack>
