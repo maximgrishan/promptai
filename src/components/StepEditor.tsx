@@ -86,12 +86,12 @@ export function StepEditor({ steps, prompts, checklists, stepTemplates, onAddSte
   )
 }
 
-interface ListProps extends Props {
+export interface ListProps extends Props {
   path: StepPath
   rootSteps: ProcessStep[]
 }
 
-function StepList({ steps, path, prompts, checklists, stepTemplates, onAddStepTemplate, onRemoveStepTemplate, onChange, rootSteps }: ListProps) {
+export function StepList({ steps, path, prompts, checklists, stepTemplates, onAddStepTemplate, onRemoveStepTemplate, onChange, rootSteps }: ListProps) {
   const handleAdd = (type: StepType) => {
     onChange(addStep(rootSteps, path, newStep(type)))
   }
@@ -193,11 +193,11 @@ function StepCard({
   const handleSaveAsTemplate = async () => {
     if (!templateName.trim()) return
     try {
+      const cleanStep = JSON.parse(JSON.stringify(step))
+      cleanStep.id = Math.random().toString(36).substr(2, 9)
       if (step.stepTemplateId) {
-        const cleanStep = { ...step, id: Math.random().toString(36).substr(2, 9) }
         await onAddStepTemplate(templateName.trim(), cleanStep)
       } else {
-        const cleanStep = { ...step, id: Math.random().toString(36).substr(2, 9) }
         const template = await onAddStepTemplate(templateName.trim(), cleanStep)
         handlePatch({ stepTemplateId: template.id })
       }
@@ -276,16 +276,16 @@ function StepCard({
         </Group>
 
       {displayStep.type === 'prompt' && (
-        <PromptStepConfig step={displayStep as any} prompts={prompts} onPatch={handlePatch} disabled={!!step.stepTemplateId} />
+        <PromptStepConfig step={displayStep as any} prompts={prompts} onPatch={handlePatch} />
       )}
       {displayStep.type === 'instruction' && (
-        <InstructionStepConfig step={displayStep as any} onPatch={handlePatch} disabled={!!step.stepTemplateId} />
+        <InstructionStepConfig step={displayStep as any} onPatch={handlePatch} />
       )}
       {displayStep.type === 'data_form' && (
-        <DataFormStepConfig step={displayStep as any} onPatch={handlePatch} disabled={!!step.stepTemplateId} />
+        <DataFormStepConfig step={displayStep as any} onPatch={handlePatch} />
       )}
       {displayStep.type === 'checklist' && (
-        <ChecklistStepConfig step={displayStep as any} checklists={checklists} onPatch={handlePatch} disabled={!!step.stepTemplateId} />
+        <ChecklistStepConfig step={displayStep as any} checklists={checklists} onPatch={handlePatch} />
       )}
       {step.type === 'branch' && (
         <BranchStepConfig
@@ -355,7 +355,7 @@ function StepCard({
   )
 }
 
-function PromptStepConfig({
+export function PromptStepConfig({
   step,
   prompts,
   onPatch,
@@ -380,7 +380,7 @@ function PromptStepConfig({
   )
 }
 
-function InstructionStepConfig({
+export function InstructionStepConfig({
   step,
   onPatch,
   disabled = false,
@@ -404,7 +404,7 @@ function InstructionStepConfig({
   )
 }
 
-function DataFormStepConfig({
+export function DataFormStepConfig({
   step,
   onPatch,
   disabled = false,
@@ -513,7 +513,7 @@ function DataFormStepConfig({
   )
 }
 
-function ChecklistStepConfig({
+export function ChecklistStepConfig({
   step,
   checklists,
   onPatch,
@@ -538,7 +538,7 @@ function ChecklistStepConfig({
   )
 }
 
-function BranchStepConfig({
+export function BranchStepConfig({
   step,
   path,
   rootSteps,

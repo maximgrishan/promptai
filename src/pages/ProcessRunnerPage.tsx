@@ -60,6 +60,7 @@ export function ProcessRunnerPage() {
   const { projectId } = useParams()
   const projects = useAppStore((s) => s.projects)
   const processes = useAppStore((s) => s.processes)
+  const siteTypes = useAppStore((s) => s.siteTypes)
 
   const activeProjects = useMemo(
     () => projects.filter((p) => p.status === 'active'),
@@ -82,19 +83,79 @@ export function ProcessRunnerPage() {
         </div>
       </div>
 
-      <Tabs
-        value={projectId ?? ''}
-        onChange={(v) => v && navigate(`/process/${v}`)}
-        mb="md"
+      <div
+        style={{
+          position: 'relative',
+          marginBottom: 16,
+          overflow: 'hidden',
+        }}
       >
-        <Tabs.List>
-          {activeProjects.map((p) => (
-            <Tabs.Tab key={p.id} value={p.id}>
-              {p.name}
-            </Tabs.Tab>
-          ))}
-        </Tabs.List>
-      </Tabs>
+        <div
+          style={{
+            overflowX: 'auto',
+            overflowY: 'hidden',
+            scrollBehavior: 'smooth',
+            msOverflowStyle: 'none',
+            scrollbarWidth: 'none',
+          }}
+          className="hide-scrollbar"
+        >
+          <style>{`
+            .hide-scrollbar::-webkit-scrollbar {
+              display: none;
+            }
+            .tabs-no-wrap [role="tablist"] {
+              flex-wrap: nowrap !important;
+              border-bottom: 1px solid var(--border-subtle) !important;
+              width: max-content;
+              min-width: 100%;
+            }
+            .tabs-no-wrap [role="tab"] {
+              white-space: nowrap;
+              flex-shrink: 0;
+              border-bottom: 2px solid transparent;
+            }
+            .tabs-no-wrap [role="tab"][data-active="true"] {
+              border-bottom: 2px solid var(--accent) !important;
+            }
+          `}</style>
+          <Tabs
+            value={projectId ?? ''}
+            onChange={(v) => v && navigate(`/process/${v}`)}
+            style={{ minWidth: 'fit-content' }}
+            className="tabs-no-wrap"
+          >
+            <Tabs.List style={{ flexWrap: 'nowrap' }}>
+              {activeProjects.map((p) => {
+                const siteType = siteTypes.find((s) => s.id === p.siteTypeId)
+                return (
+                  <Tabs.Tab key={p.id} value={p.id}>
+                    <Stack gap={4} align="flex-start">
+                      <span>{p.name}</span>
+                      {siteType && (
+                        <Badge size="xs" variant="light">
+                          {siteType.name}
+                        </Badge>
+                      )}
+                    </Stack>
+                  </Tabs.Tab>
+                )
+              })}
+            </Tabs.List>
+          </Tabs>
+        </div>
+        <div
+          style={{
+            position: 'absolute',
+            right: 0,
+            top: 0,
+            bottom: 0,
+            width: 60,
+            background: 'linear-gradient(to right, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.3))',
+            pointerEvents: 'none',
+          }}
+        />
+      </div>
 
       {!project ? (
         <Text c="dimmed">No active project selected.</Text>
@@ -352,6 +413,18 @@ function ProjectDataPanel({
 
   const projectNameValue = project.data['PROJECT_NAME'] ?? project.name ?? ''
 
+  const copyIcon = projectNameValue ? (
+    <CopyButton value={projectNameValue} timeout={1200}>
+      {({ copied, copy }) => (
+        <Tooltip label={copied ? 'Copied' : 'Copy'}>
+          <ActionIcon size="sm" variant="subtle" onClick={copy}>
+            {copied ? <IconCheck size={14} /> : <IconCopy size={14} />}
+          </ActionIcon>
+        </Tooltip>
+      )}
+    </CopyButton>
+  ) : null
+
   return (
     <Stack gap={8}>
       <BufferedTextInput
@@ -359,6 +432,7 @@ function ProjectDataPanel({
         size="xs"
         value={projectNameValue}
         onCommit={(v) => commit('PROJECT_NAME', v)}
+        rightSection={copyIcon}
       />
 
       {keys.length === 0 && (

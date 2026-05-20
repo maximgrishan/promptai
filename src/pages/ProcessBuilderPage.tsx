@@ -5,6 +5,7 @@ import {
   Badge,
   Button,
   Group,
+  Modal,
   Select,
   Stack,
   Tabs,
@@ -15,9 +16,10 @@ import {
 import { IconPlus, IconTrash } from '@tabler/icons-react'
 import { useAppStore } from '../store/useAppStore'
 import layout from '../components/PageLayout.module.css'
-import { StepEditor } from '../components/StepEditor'
+import { StepEditor, StepList, PromptStepConfig, InstructionStepConfig, DataFormStepConfig, ChecklistStepConfig } from '../components/StepEditor'
+import { BufferedTextInput, BufferedTextarea } from '../components/BufferedInput'
 import { notifications } from '@mantine/notifications'
-import type { ProcessStep, StepTemplate } from '../types/domain'
+import type { ProcessStep, StepTemplate, StepType } from '../types/domain'
 
 export function ProcessBuilderPage() {
   const navigate = useNavigate()
@@ -36,8 +38,9 @@ export function ProcessBuilderPage() {
   const updateStepTemplate = useAppStore((s) => s.updateStepTemplate)
 
   const selected = processes.find((p) => p.id === processId) ?? null
+  const [panelTab, setPanelTab] = useState<'templates' | 'step-templates'>('templates')
   const [selectedTemplate, setSelectedTemplate] = useState<string | null>(null)
-  const [panelTab, setPanelTab] = useState<string | null>('templates')
+  const [createStepTemplateOpen, setCreateStepTemplateOpen] = useState(false)
 
   useEffect(() => {
     if (panelTab === 'step-templates' && selectedTemplate && !stepTemplates.find((t) => t.id === selectedTemplate)) {
@@ -67,7 +70,7 @@ export function ProcessBuilderPage() {
 
       <div className={layout.split}>
         <div className={layout.panel}>
-          <Tabs value={panelTab} onChange={setPanelTab}>
+          <Tabs value={panelTab} onChange={(v) => setPanelTab((v as 'templates' | 'step-templates') ?? 'templates')}>
             <Tabs.List>
               <Tabs.Tab value="templates">Templates</Tabs.Tab>
               <Tabs.Tab value="step-templates">Step Templates</Tabs.Tab>
@@ -118,6 +121,9 @@ export function ProcessBuilderPage() {
             <>
               <div className={layout.panelHeader} style={{ marginTop: 12 }}>
                 <span className={layout.panelTitle}>Saved Steps</span>
+                <ActionIcon onClick={() => setCreateStepTemplateOpen(true)} variant="light">
+                  <IconPlus size={16} />
+                </ActionIcon>
               </div>
               <div className={layout.panelScroll}>
                 <Stack gap={4}>
@@ -193,6 +199,49 @@ export function ProcessBuilderPage() {
           )}
         </div>
       </div>
+
+      <Modal opened={createStepTemplateOpen} onClose={() => setCreateStepTemplateOpen(false)} title="Create Step Template" centered>
+        <Stack>
+          <Text size="sm" c="dimmed">
+            Select a step type to create a new template:
+          </Text>
+          <Stack gap={6}>
+            {(['prompt', 'instruction', 'data_form', 'checklist', 'branch'] as const).map((type) => (
+              <Button
+                key={type}
+                variant="light"
+                onClick={async () => {
+                  const emptyStep = {
+                    id: crypto.randomUUID(),
+                    type,
+                    title: `New ${type} step`,
+                    ...(type === 'prompt' && { promptId: null }),
+                    ...(type === 'instruction' && { content: '' }),
+                    ...(type === 'data_form' && { fields: [] }),
+                    ...(type === 'checklist' && { templateId: null }),
+                    ...(type === 'branch' && {
+                      dataKey: '',
+                      options: [
+                        {
+                          id: crypto.randomUUID(),
+                          label: 'Option 1',
+                          value: 'option_1',
+                          steps: [],
+                        },
+                      ],
+                    }),
+                  } as ProcessStep
+                  const created = await addStepTemplate(`New ${type} template`, emptyStep)
+                  setSelectedTemplate(created.id)
+                  setCreateStepTemplateOpen(false)
+                }}
+              >
+                {type.charAt(0).toUpperCase() + type.slice(1).replace('_', ' ')}
+              </Button>
+            ))}
+          </Stack>
+        </Stack>
+      </Modal>
     </>
   )
 }
@@ -303,6 +352,112 @@ function ProcessDetail({
   )
 }
 
+function BranchOptionsEditor({
+  options,
+  onUpdateOptions,
+  prompts,
+  checklists,
+}: {
+  options: any[]
+  onUpdateOptions: (options: any[]) => void
+  prompts: any[]
+  checklists: any[]
+}) {
+  const [activeOptId, setActiveOptId] = useState<string>(options[0]?.id ?? '')
+  const activeOpt = options.find((o) => o.id === activeOptId) ?? options[0]
+
+  const updateOption = (id: string, patch: any) => {
+    onUpdateOptions(options.map((o) => (o.id === id ? { ...o, ...patch } : o)))
+  }
+
+  const addOption = () => {
+    onUpdateOptions([
+      ...options,
+      {
+        id: crypto.randomUUID(),
+        label: 'New option',
+        value: 'new_option',
+        steps: [],
+      },
+    ])
+  }
+
+  const removeOption = (id: string) => {
+    onUpdateOptions(options.filter((o) => o.id !== id))
+    if (activeOptId === id) {
+      setActiveOptId(options.find((o) => o.id !== id)?.id ?? '')
+    }
+  }
+
+  return (
+    <Stack gap={8}>
+      <Group gap={6}>
+        {options.map((o) => (
+          <Button
+            key={o.id}
+            size="xs"
+            variant={activeOpt?.id === o.id ? 'filled' : 'light'}
+            onClick={() => setActiveOptId(o.id)}
+          >
+            {o.label}
+          </Button>
+        ))}
+        <ActionIcon size="sm" variant="light" onClick={addOption}>
+          <IconPlus size={14} />
+        </ActionIcon>
+      </Group>
+
+      {activeOpt && (
+        <Stack gap={8}>
+          <Group gap={6} wrap="wrap">
+            <TextInput
+              label="Option label"
+              size="xs"
+              value={activeOpt.label}
+              onChange={(e) => updateOption(activeOpt.id, { label: e.currentTarget.value })}
+              style={{ flex: 1 }}
+            />
+            <TextInput
+              label="Stored value"
+              size="xs"
+              value={activeOpt.value}
+              onChange={(e) => updateOption(activeOpt.id, { value: e.currentTarget.value })}
+              style={{ flex: 1 }}
+            />
+            {options.length > 1 && (
+              <ActionIcon
+                color="red"
+                variant="subtle"
+                onClick={() => removeOption(activeOpt.id)}
+                style={{ marginTop: 20 }}
+              >
+                <IconTrash size={14} />
+              </ActionIcon>
+            )}
+          </Group>
+
+          <Text size="xs" c="dimmed">
+            Sub-steps for option "{activeOpt.label}":
+          </Text>
+          <div style={{ paddingLeft: 12, borderLeft: '2px solid var(--mantine-color-gray-3)' }}>
+            <StepList
+              steps={activeOpt.steps ?? []}
+              path={[]}
+              rootSteps={activeOpt.steps ?? []}
+              prompts={prompts}
+              checklists={checklists}
+              stepTemplates={[]}
+              onAddStepTemplate={async () => ({ id: '', name: '', step: {} as any, createdAt: new Date().toISOString() })}
+              onRemoveStepTemplate={async () => {}}
+              onChange={(next) => updateOption(activeOpt.id, { steps: next })}
+            />
+          </div>
+        </Stack>
+      )}
+    </Stack>
+  )
+}
+
 function StepTemplateDetail({
   template,
   onUpdate,
@@ -317,11 +472,21 @@ function StepTemplateDetail({
   checklists?: ReturnType<typeof useAppStore.getState>['checklists']
 }) {
   const [name, setName] = useState(template.name)
-  const [step, setStep] = useState<ProcessStep>(template.step)
+  const [step, setStep] = useState<ProcessStep>(() => {
+    const s = template.step
+    if (s.type === 'branch' && !(s as any).options) {
+      return { ...s, options: [] } as ProcessStep
+    }
+    return s
+  })
 
   useEffect(() => {
     setName(template.name)
-    setStep(template.step)
+    let s = template.step
+    if (s.type === 'branch' && !(s as any).options) {
+      s = { ...s, options: [] } as ProcessStep
+    }
+    setStep(s)
   }, [template.id])
 
   const dirty = name !== template.name || JSON.stringify(step) !== JSON.stringify(template.step)
@@ -385,75 +550,61 @@ function StepTemplateDetail({
             <Badge>{step.type}</Badge>
           </div>
 
-          <TextInput
+          <BufferedTextInput
             label="Title"
             size="xs"
             value={step.title}
-            onChange={(e) => handleStepPatch({ title: e.currentTarget.value })}
+            onCommit={(v) => handleStepPatch({ title: v })}
           />
 
           {step.type === 'prompt' && (
-            <Select
-              label="Prompt"
-              placeholder="Choose prompt"
-              data={prompts.map((p) => ({ value: p.id, label: p.title || 'Untitled' }))}
-              value={(step as any).promptId ?? ''}
-              onChange={(v) => handleStepPatch({ promptId: v })}
-              clearable
-              size="xs"
-            />
+            <PromptStepConfig step={step as any} prompts={prompts} onPatch={handleStepPatch} />
           )}
-
           {step.type === 'instruction' && (
-            <textarea
-              style={{
-                width: '100%',
-                minHeight: '80px',
-                padding: '8px',
-                borderRadius: '4px',
-                border: '1px solid var(--border-subtle)',
-                fontFamily: 'inherit',
-                fontSize: '12px',
-              }}
-              value={(step as any).content ?? ''}
-              onChange={(e) => handleStepPatch({ content: e.currentTarget.value })}
-              placeholder="Instruction content"
-            />
+            <InstructionStepConfig step={step as any} onPatch={handleStepPatch} />
           )}
-
+          {step.type === 'data_form' && (
+            <DataFormStepConfig step={step as any} onPatch={handleStepPatch} />
+          )}
           {step.type === 'checklist' && (
-            <Select
-              label="Checklist"
-              placeholder="Choose checklist"
-              data={checklists.map((c) => ({ value: c.id, label: c.name }))}
-              value={(step as any).templateId ?? ''}
-              onChange={(v) => handleStepPatch({ templateId: v })}
-              clearable
-              size="xs"
-            />
+            <ChecklistStepConfig step={step as any} checklists={checklists} onPatch={handleStepPatch} />
+          )}
+          {step.type === 'branch' && (
+            <Stack gap={8}>
+              <BufferedTextInput
+                label="Data key"
+                description="Stored in project.data when an option is selected"
+                size="xs"
+                value={(step as any).dataKey ?? ''}
+                onCommit={(v) => handleStepPatch({ dataKey: v })}
+              />
+              <BranchOptionsEditor
+                options={(step as any).options ?? []}
+                onUpdateOptions={(updated) => handleStepPatch({ options: updated })}
+                prompts={prompts}
+                checklists={checklists}
+              />
+            </Stack>
           )}
 
-          <textarea
-            style={{
-              width: '100%',
-              minHeight: '60px',
-              padding: '8px',
-              borderRadius: '4px',
-              border: '1px solid var(--border-subtle)',
-              fontFamily: 'inherit',
-              fontSize: '12px',
-            }}
+          <BufferedTextarea
+            label="Instruction / hint (optional)"
+            description="Use **KEY** for data substitution and [[text]] for click-to-copy fragments."
+            placeholder="Shown in Process for this step"
+            autosize
+            minRows={2}
+            size="xs"
             value={step.note ?? ''}
-            onChange={(e) => handleStepPatch({ note: e.currentTarget.value || undefined })}
-            placeholder="Instruction / hint (optional)"
+            onCommit={(v) => handleStepPatch({ note: v.trim() || undefined })}
           />
 
-          <TextInput
+          <BufferedTextInput
             label="Result key (optional)"
+            description="If set, a result field is shown on Process and saved as project.data[KEY] for reuse in later steps."
+            placeholder="e.g. STEP1_RESULT"
             size="xs"
             value={step.resultKey ?? ''}
-            onChange={(e) => handleStepPatch({ resultKey: e.currentTarget.value || undefined })}
-            placeholder="e.g. STEP1_RESULT"
+            onCommit={(v) => handleStepPatch({ resultKey: v.trim() || undefined })}
           />
         </Stack>
       </div>
