@@ -915,6 +915,7 @@ function DataFormStepView({
   done: boolean
 }) {
   const countries = useAppStore((s) => s.countries)
+  const passwordGeneratorSettings = useAppStore((s) => s.passwordGeneratorSettings)
   const commit = (key: string, value: string) => {
     if ((project.data[key] ?? '') === value) return
     onDataChange({ ...project.data, [key]: value })
@@ -952,6 +953,7 @@ function DataFormStepView({
                 placeholder={f.placeholder}
                 value={value}
                 onCommit={(v) => commit(f.key, v)}
+                passwordGeneratorSettings={passwordGeneratorSettings}
               />
               {f.note && <InstructionNote text={f.note} data={project.data} />}
             </Stack>

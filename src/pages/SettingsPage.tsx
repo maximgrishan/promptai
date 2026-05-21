@@ -3,6 +3,7 @@ import { NavLink, Navigate, Route, Routes, useParams } from 'react-router-dom'
 import {
   ActionIcon,
   Button,
+  Checkbox,
   Group,
   Stack,
   Table,
@@ -24,6 +25,7 @@ const sections = [
   { to: '/settings/placeholders', label: 'Placeholders' },
   { to: '/settings/countries', label: 'Countries' },
   { to: '/settings/checklists', label: 'Checklists' },
+  { to: '/settings/password-generator', label: 'Password Generator' },
 ]
 
 export function SettingsPage() {
@@ -65,6 +67,7 @@ export function SettingsPage() {
         <Route path="placeholders" element={<PlaceholdersPanel />} />
         <Route path="countries" element={<CountriesPanel />} />
         <Route path="checklists" element={<ChecklistsPanel />} />
+        <Route path="password-generator" element={<PasswordGeneratorPanel />} />
         <Route path="*" element={<SectionRedirect />} />
       </Routes>
     </>
@@ -667,6 +670,87 @@ function ChecklistEditor({
         value={items}
         onChange={(e) => setItems(e.currentTarget.value)}
       />
+    </Stack>
+  )
+}
+
+// ----------------------------------------- Password Generator
+function PasswordGeneratorPanel() {
+  const settings = useAppStore((s) => s.passwordGeneratorSettings)
+  const updateSettings = useAppStore((s) => s.updatePasswordGeneratorSettings)
+  const [length, setLength] = useState(String(settings.length))
+  const [useUppercase, setUseUppercase] = useState(settings.useUppercase)
+  const [useLowercase, setUseLowercase] = useState(settings.useLowercase)
+  const [useNumbers, setUseNumbers] = useState(settings.useNumbers)
+  const [useSymbols, setUseSymbols] = useState(settings.useSymbols)
+  const [requireExclamation, setRequireExclamation] = useState(settings.requireExclamation)
+
+  const handleSave = async () => {
+    await updateSettings({
+      length: Math.max(1, Math.min(128, parseInt(length) || 16)),
+      useUppercase,
+      useLowercase,
+      useNumbers,
+      useSymbols,
+      requireExclamation,
+    })
+    notifications.show({ color: 'green', message: 'Password generator settings saved' })
+  }
+
+  return (
+    <Stack gap="lg">
+      <div style={{ maxWidth: 200 }}>
+        <Text fw={500} mb="sm">
+          Password Length
+        </Text>
+        <TextInput
+          type="number"
+          min="1"
+          max="128"
+          value={length}
+          onChange={(e) => setLength(e.currentTarget.value)}
+          placeholder="16"
+        />
+      </div>
+
+      <div>
+        <Text fw={500} mb="sm">
+          Character Types
+        </Text>
+        <Stack gap="xs">
+          <Checkbox
+            label="Uppercase (A-Z)"
+            checked={useUppercase}
+            onChange={(e) => setUseUppercase(e.currentTarget.checked)}
+          />
+          <Checkbox
+            label="Lowercase (a-z)"
+            checked={useLowercase}
+            onChange={(e) => setUseLowercase(e.currentTarget.checked)}
+          />
+          <Checkbox
+            label="Numbers (0-9)"
+            checked={useNumbers}
+            onChange={(e) => setUseNumbers(e.currentTarget.checked)}
+          />
+          <Checkbox
+            label="Symbols (!@#$%^&*)"
+            checked={useSymbols}
+            onChange={(e) => setUseSymbols(e.currentTarget.checked)}
+          />
+          <Checkbox
+            label='Require exclamation mark (!)'
+            checked={requireExclamation}
+            onChange={(e) => setRequireExclamation(e.currentTarget.checked)}
+          />
+        </Stack>
+      </div>
+
+      <div>
+        <Button onClick={handleSave} leftSection={<IconDeviceFloppy size={14} />}>
+          Save Settings
+        </Button>
+      </div>
     </Stack>
   )
 }

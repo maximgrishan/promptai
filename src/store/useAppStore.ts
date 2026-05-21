@@ -33,6 +33,15 @@ function updateStepsWithTemplateInMemory(steps: ProcessStep[], templateId: strin
   })
 }
 
+interface PasswordGeneratorSettings {
+  length: number
+  useUppercase: boolean
+  useLowercase: boolean
+  useNumbers: boolean
+  useSymbols: boolean
+  requireExclamation: boolean
+}
+
 interface AppState {
   status: Status
   error: string | null
@@ -45,6 +54,7 @@ interface AppState {
   stepTemplates: StepTemplate[]
   processes: ProcessTemplate[]
   projects: Project[]
+  passwordGeneratorSettings: PasswordGeneratorSettings
 
   init: () => Promise<void>
 
@@ -94,6 +104,9 @@ interface AppState {
     entry: ProjectProgressEntry,
   ) => Promise<void>
   removeProject: (id: string) => Promise<void>
+
+  // password generator settings
+  updatePasswordGeneratorSettings: (patch: Partial<PasswordGeneratorSettings>) => Promise<void>
 }
 
 export const useAppStore = create<AppState>((set, get) => ({
@@ -107,12 +120,20 @@ export const useAppStore = create<AppState>((set, get) => ({
   stepTemplates: [],
   processes: [],
   projects: [],
+  passwordGeneratorSettings: {
+    length: 16,
+    useUppercase: true,
+    useLowercase: true,
+    useNumbers: true,
+    useSymbols: true,
+    requireExclamation: false,
+  },
 
   async init() {
     if (get().status === 'loading' || get().status === 'ready') return
     set({ status: 'loading', error: null })
     try {
-      const [siteTypes, countries, placeholders, prompts, checklists, stepTemplates, processes, projects] =
+      const [siteTypes, countries, placeholders, prompts, checklists, stepTemplates, processes, projects, appSettings] =
         await Promise.all([
           api.listSiteTypes(),
           api.listCountries(),
@@ -122,7 +143,16 @@ export const useAppStore = create<AppState>((set, get) => ({
           api.listStepTemplates(),
           api.listProcesses(),
           api.listProjects(),
+          api.getAppSettings(),
         ])
+      const passwordGeneratorSettings = appSettings?.value ?? {
+        length: 16,
+        useUppercase: true,
+        useLowercase: true,
+        useNumbers: true,
+        useSymbols: true,
+        requireExclamation: false,
+      }
       set({
         status: 'ready',
         siteTypes,
@@ -133,6 +163,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         stepTemplates,
         processes,
         projects,
+        passwordGeneratorSettings,
       })
     } catch (err: any) {
       console.error(err)
@@ -310,5 +341,19 @@ export const useAppStore = create<AppState>((set, get) => ({
   async removeProject(id) {
     await withNotify(() => api.deleteProject(id), 'Project deleted')
     set({ projects: get().projects.filter((p) => p.id !== id) })
+  },
+
+  // ---- password generator settings ----
+  async updatePasswordGeneratorSettings(patch) {
+    const updated = {
+      ...get().passwordGeneratorSettings,
+      ...patch,
+    }
+    set({ passwordGeneratorSettings: updated })
+    try {
+      await api.updateAppSettings('password_generator', updated)
+    } catch (err) {
+      console.error('Failed to save password generator settings:', err)
+    }
   },
 }))

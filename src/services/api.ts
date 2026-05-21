@@ -455,6 +455,23 @@ export const api = {
     const { error } = await supabase.from('projects').delete().eq('id', id)
     if (error) throw error
   },
+
+  // ---------- app settings ----------
+  async getAppSettings(): Promise<any> {
+    const { data, error } = await supabase
+      .from('app_settings')
+      .select('*')
+      .eq('key', 'password_generator')
+      .maybeSingle()
+    if (error) throw error
+    return data
+  },
+  async updateAppSettings(key: string, value: any): Promise<void> {
+    const { error } = await supabase
+      .from('app_settings')
+      .upsert({ key, value, updated_at: new Date().toISOString() }, { onConflict: 'key' })
+    if (error) throw error
+  },
 }
 
 export type ProjectProgress = Record<string, ProjectProgressEntry>
