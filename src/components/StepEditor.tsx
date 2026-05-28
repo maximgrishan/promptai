@@ -40,6 +40,8 @@ import type {
   StepTemplate,
   StepType,
 } from '../types/domain'
+import { huggingFaceModelOptions } from '../lib/aiConfig'
+import { useAppStore } from '../store/useAppStore'
 import {
   addBranchOption,
   addStep,
@@ -371,17 +373,37 @@ export function PromptStepConfig({
   onPatch: (p: Partial<PromptStep>) => void
   disabled?: boolean
 }) {
+  const hfModels = useAppStore((s) => s.aiConfig.huggingfaceModels)
+  const modelOptions = huggingFaceModelOptions(hfModels)
+
   return (
-    <Select
-      label="Prompt"
-      placeholder="Choose prompt"
-      data={prompts.map((p) => ({ value: p.id, label: p.title || 'Untitled' }))}
-      value={step.promptId}
-      onChange={(v) => onPatch({ promptId: v })}
-      clearable
-      size="xs"
-      disabled={disabled}
-    />
+    <Stack gap="xs">
+      <Select
+        label="Prompt"
+        placeholder="Choose prompt"
+        data={prompts.map((p) => ({ value: p.id, label: p.title || 'Untitled' }))}
+        value={step.promptId}
+        onChange={(v) => onPatch({ promptId: v })}
+        clearable
+        size="xs"
+        disabled={disabled}
+      />
+      <Select
+        label="AI model"
+        description={
+          modelOptions.length
+            ? 'Required for auto-generate on Process'
+            : 'Add models in Settings → AI'
+        }
+        placeholder="Select model"
+        data={modelOptions}
+        value={step.aiModelId ?? null}
+        onChange={(v) => onPatch({ aiModelId: v })}
+        clearable
+        size="xs"
+        disabled={disabled || modelOptions.length === 0}
+      />
+    </Stack>
   )
 }
 

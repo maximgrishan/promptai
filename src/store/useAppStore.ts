@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { api } from '../services/api'
 import { withNotify } from '../lib/notify'
 import type {
+  AiConfig,
   ChecklistTemplate,
   Country,
   Placeholder,
@@ -13,6 +14,9 @@ import type {
   SiteType,
   StepTemplate,
 } from '../types/domain'
+import { normalizeAiConfig } from '../lib/aiConfig'
+import { defaultAiConfig } from '../types/domain'
+import { normalizeStep, normalizeSteps } from '../lib/steps'
 
 type Status = 'idle' | 'loading' | 'ready' | 'error'
 
@@ -55,6 +59,7 @@ interface AppState {
   processes: ProcessTemplate[]
   projects: Project[]
   passwordGeneratorSettings: PasswordGeneratorSettings
+  aiConfig: AiConfig
 
   init: () => Promise<void>
 
@@ -107,6 +112,7 @@ interface AppState {
 
   // password generator settings
   updatePasswordGeneratorSettings: (patch: Partial<PasswordGeneratorSettings>) => Promise<void>
+  updateAiConfig: (patch: Partial<AiConfig>) => Promise<void>
 }
 
 export const useAppStore = create<AppState>((set, get) => ({
@@ -128,12 +134,13 @@ export const useAppStore = create<AppState>((set, get) => ({
     useSymbols: true,
     requireExclamation: false,
   },
+  aiConfig: defaultAiConfig(),
 
   async init() {
     if (get().status === 'loading' || get().status === 'ready') return
     set({ status: 'loading', error: null })
     try {
-      const [siteTypes, countries, placeholders, prompts, checklists, stepTemplates, processes, projects, appSettings] =
+      const [siteTypes, countries, placeholders, prompts, checklists, stepTemplates, processes, projects, appSettings, aiSettings] =
         await Promise.all([
           api.listSiteTypes(),
           api.listCountries(),
@@ -144,6 +151,7 @@ export const useAppStore = create<AppState>((set, get) => ({
           api.listProcesses(),
           api.listProjects(),
           api.getAppSettings(),
+          api.getAppSetting('ai_config'),
         ])
       const passwordGeneratorSettings = appSettings?.value ?? {
         length: 16,
@@ -153,6 +161,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         useSymbols: true,
         requireExclamation: false,
       }
+      const aiConfig = normalizeAiConfig(aiSettings?.value ?? {})
       set({
         status: 'ready',
         siteTypes,
@@ -160,10 +169,17 @@ export const useAppStore = create<AppState>((set, get) => ({
         placeholders,
         prompts,
         checklists,
-        stepTemplates,
-        processes,
+        stepTemplates: stepTemplates.map((t) => ({
+          ...t,
+          step: normalizeStep(t.step),
+        })),
+        processes: processes.map((p) => ({
+          ...p,
+          steps: normalizeSteps(p.steps),
+        })),
         projects,
         passwordGeneratorSettings,
+        aiConfig,
       })
     } catch (err: any) {
       console.error(err)
@@ -174,7 +190,16 @@ export const useAppStore = create<AppState>((set, get) => ({
   // ---- site types ----
   async addSiteType(name) {
     const created = await withNotify(() => api.createSiteType(name), 'Site type created')
-    set({ siteTypes: [...get().siteTypes, { ...created, recordsTemplate: created.recordsTemplate ?? '' }] })
+    set({
+      siteTypes: [
+        ...get().siteTypes,
+        {
+          ...created,
+          recordsTemplate: created.recordsTemplate ?? '',
+          siteTemplateId: created.siteTemplateId ?? 'webcopy',
+        },
+      ],
+    })
     return created
   },
   async updateSiteType(id, patch) {
@@ -354,6 +379,17 @@ export const useAppStore = create<AppState>((set, get) => ({
       await api.updateAppSettings('password_generator', updated)
     } catch (err) {
       console.error('Failed to save password generator settings:', err)
+    }
+  },
+
+  async updateAiConfig(patch) {
+    const updated = normalizeAiConfig({ ...get().aiConfig, ...patch })
+    set({ aiConfig: updated })
+    try {
+      await api.updateAppSettings('ai_config', updated)
+    } catch (err) {
+      console.error('Failed to save AI settings:', err)
+      throw err
     }
   },
 }))

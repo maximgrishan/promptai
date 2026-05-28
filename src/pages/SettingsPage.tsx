@@ -19,6 +19,7 @@ import { useAppStore } from '../store/useAppStore'
 import layout from '../components/PageLayout.module.css'
 import { notifications } from '@mantine/notifications'
 import type { ChecklistTemplate, Country, Placeholder, SiteType } from '../types/domain'
+import { AiSettingsPanel } from './settings/AiSettingsPanel'
 
 const sections = [
   { to: '/settings/site-types', label: 'Site Types' },
@@ -26,6 +27,7 @@ const sections = [
   { to: '/settings/countries', label: 'Countries' },
   { to: '/settings/checklists', label: 'Checklists' },
   { to: '/settings/password-generator', label: 'Password Generator' },
+  { to: '/settings/ai', label: 'AI' },
 ]
 
 export function SettingsPage() {
@@ -68,6 +70,7 @@ export function SettingsPage() {
         <Route path="countries" element={<CountriesPanel />} />
         <Route path="checklists" element={<ChecklistsPanel />} />
         <Route path="password-generator" element={<PasswordGeneratorPanel />} />
+        <Route path="ai" element={<AiSettingsPanel />} />
         <Route path="*" element={<SectionRedirect />} />
       </Routes>
     </>

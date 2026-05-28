@@ -19,7 +19,7 @@ import layout from '../components/PageLayout.module.css'
 import { StepEditor, StepList, PromptStepConfig, InstructionStepConfig, DataFormStepConfig, ChecklistStepConfig } from '../components/StepEditor'
 import { BufferedTextInput, BufferedTextarea } from '../components/BufferedInput'
 import { notifications } from '@mantine/notifications'
-import type { ProcessStep, StepTemplate, StepType } from '../types/domain'
+import type { ProcessStep } from '../types/domain'
 
 export function ProcessBuilderPage() {
   const navigate = useNavigate()

@@ -171,6 +171,37 @@ export interface FlatStep {
   depth: number
 }
 
+/** Legacy processes may still store `ai_generate`; coerce to `prompt`. */
+export function normalizeStep(step: ProcessStep): ProcessStep {
+  if ((step as { type: string }).type === 'ai_generate') {
+    const s = step as ProcessStep & { promptId?: string | null }
+    return {
+      id: s.id,
+      type: 'prompt',
+      title: s.title,
+      promptId: s.promptId ?? null,
+      resultKey: s.resultKey,
+      aiModelId: (s as PromptStep).aiModelId ?? null,
+      note: s.note,
+      stepTemplateId: s.stepTemplateId,
+    } satisfies PromptStep
+  }
+  if (step.type === 'branch') {
+    return {
+      ...step,
+      options: step.options.map((o) => ({
+        ...o,
+        steps: o.steps.map(normalizeStep),
+      })),
+    }
+  }
+  return step
+}
+
+export function normalizeSteps(steps: ProcessStep[]): ProcessStep[] {
+  return steps.map(normalizeStep)
+}
+
 export function flattenSteps(
   steps: ProcessStep[],
   choices: Record<string, string>,

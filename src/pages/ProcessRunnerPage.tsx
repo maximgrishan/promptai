@@ -46,6 +46,16 @@ import type {
 } from '../types/domain'
 import { flattenSteps } from '../lib/steps'
 import { htmlToPlainText, substitutePlaceholders, maskForKey } from '../lib/placeholders'
+import { StepImageAttachments } from '../components/StepImageAttachments'
+import { parseImageList, resultImagesKey } from '../lib/imageAttachments'
+import {
+  generateChat,
+  prepareProject,
+  projectArchiveUrl,
+  userTextMessage,
+  userVisionMessage,
+} from '../lib/projectApi'
+import { notifications } from '@mantine/notifications'
 
 const stepIcon: Record<StepType, any> = {
   prompt: IconSparkles,
@@ -83,24 +93,26 @@ export function ProcessRunnerPage() {
         </div>
       </div>
 
-      <div
-        style={{
-          position: 'relative',
-          marginBottom: 16,
-          overflow: 'hidden',
-        }}
-      >
+      <Group align="flex-end" gap="md" mb="md" wrap="nowrap">
         <div
           style={{
-            overflowX: 'auto',
-            overflowY: 'hidden',
-            scrollBehavior: 'smooth',
-            msOverflowStyle: 'none',
-            scrollbarWidth: 'none',
+            position: 'relative',
+            flex: 1,
+            minWidth: 0,
+            overflow: 'hidden',
           }}
-          className="hide-scrollbar"
         >
-          <style>{`
+          <div
+            style={{
+              overflowX: 'auto',
+              overflowY: 'hidden',
+              scrollBehavior: 'smooth',
+              msOverflowStyle: 'none',
+              scrollbarWidth: 'none',
+            }}
+            className="hide-scrollbar"
+          >
+            <style>{`
             .hide-scrollbar::-webkit-scrollbar {
               display: none;
             }
@@ -119,43 +131,45 @@ export function ProcessRunnerPage() {
               border-bottom: 2px solid var(--accent) !important;
             }
           `}</style>
-          <Tabs
-            value={projectId ?? ''}
-            onChange={(v) => v && navigate(`/process/${v}`)}
-            style={{ minWidth: 'fit-content' }}
-            className="tabs-no-wrap"
-          >
-            <Tabs.List style={{ flexWrap: 'nowrap' }}>
-              {activeProjects.map((p) => {
-                const siteType = siteTypes.find((s) => s.id === p.siteTypeId)
-                return (
-                  <Tabs.Tab key={p.id} value={p.id}>
-                    <Stack gap={4} align="flex-start">
-                      <span>{p.name}</span>
-                      {siteType && (
-                        <Badge size="xs" variant="light">
-                          {siteType.name}
-                        </Badge>
-                      )}
-                    </Stack>
-                  </Tabs.Tab>
-                )
-              })}
-            </Tabs.List>
-          </Tabs>
+            <Tabs
+              value={projectId ?? ''}
+              onChange={(v) => v && navigate(`/process/${v}`)}
+              style={{ minWidth: 'fit-content' }}
+              className="tabs-no-wrap"
+            >
+              <Tabs.List style={{ flexWrap: 'nowrap' }}>
+                {activeProjects.map((p) => {
+                  const siteType = siteTypes.find((s) => s.id === p.siteTypeId)
+                  return (
+                    <Tabs.Tab key={p.id} value={p.id}>
+                      <Stack gap={4} align="flex-start">
+                        <span>{p.name}</span>
+                        {siteType && (
+                          <Badge size="xs" variant="light">
+                            {siteType.name}
+                          </Badge>
+                        )}
+                      </Stack>
+                    </Tabs.Tab>
+                  )
+                })}
+              </Tabs.List>
+            </Tabs>
+          </div>
+          <div
+            style={{
+              position: 'absolute',
+              right: 0,
+              top: 0,
+              bottom: 0,
+              width: 60,
+              background: 'linear-gradient(to right, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.3))',
+              pointerEvents: 'none',
+            }}
+          />
         </div>
-        <div
-          style={{
-            position: 'absolute',
-            right: 0,
-            top: 0,
-            bottom: 0,
-            width: 60,
-            background: 'linear-gradient(to right, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.3))',
-            pointerEvents: 'none',
-          }}
-        />
-      </div>
+        {project ? <ProjectServerActions project={project} /> : null}
+      </Group>
 
       {!project ? (
         <Text c="dimmed">No active project selected.</Text>
@@ -254,7 +268,7 @@ function Runner({
   }
 
   return (
-    <div className={layout.split3} style={{ height: 'calc(100vh - 160px)' }}>
+    <div className={layout.split3} style={{ height: 'calc(100vh - 200px)' }}>
       <div className={layout.panel}>
         <div className={layout.panelHeader}>
           <span className={layout.panelTitle}>Timeline</span>
@@ -328,6 +342,73 @@ function Runner({
         />
       </div>
     </div>
+  )
+}
+
+function ProjectServerActions({ project }: { project: Project }) {
+  const setProjectData = useAppStore((s) => s.setProjectData)
+  const [loading, setLoading] = useState<'prepare' | 'export' | null>(null)
+  const isPrepared = project.data.PREPARE_STATUS === 'prepared'
+
+  const handleCreateSite = async () => {
+    setLoading('prepare')
+    try {
+      await prepareProject(project.id, true)
+      await setProjectData(project.id, {
+        ...project.data,
+        PREPARE_STATUS: 'prepared',
+        PREPARED_AT: new Date().toISOString(),
+      })
+      notifications.show({ color: 'green', message: 'Site workspace created on server' })
+    } catch (e: unknown) {
+      notifications.show({
+        color: 'red',
+        message: e instanceof Error ? e.message : 'Create site failed',
+      })
+    } finally {
+      setLoading(null)
+    }
+  }
+
+  return (
+    <Stack gap={6} align="flex-end" style={{ flexShrink: 0 }}>
+      <Group gap={6}>
+        <Badge variant="light" color={isPrepared ? 'green' : 'gray'} size="sm">
+          {isPrepared ? 'Ready' : 'Not created'}
+        </Badge>
+        <Button
+          size="xs"
+          variant="light"
+          loading={loading === 'prepare'}
+          onClick={() => void handleCreateSite()}
+        >
+          Create zip
+        </Button>
+        <Tooltip
+          label={isPrepared ? 'Download project zip' : 'Run Create site first'}
+          disabled={isPrepared}
+        >
+          <Button
+            size="xs"
+            variant="default"
+            component={isPrepared ? 'a' : 'button'}
+            href={isPrepared ? projectArchiveUrl(project.id) : undefined}
+            download={isPrepared ? true : undefined}
+            disabled={!isPrepared}
+            onClick={() => isPrepared && setLoading('export')}
+          >
+            Export zip
+          </Button>
+        </Tooltip>
+      </Group>
+      <CopyButton value={project.id} timeout={1500}>
+        {({ copied, copy }) => (
+          <Text size="xs" c="dimmed" style={{ cursor: 'pointer' }} onClick={copy}>
+            {copied ? 'Copied id' : 'Copy project id'}
+          </Text>
+        )}
+      </CopyButton>
+    </Stack>
   )
 }
 
@@ -623,7 +704,13 @@ function StepRunner({
       </Group>
 
       {step.type === 'prompt' && (
-        <PromptStepView step={step} project={project} onMarkDone={onMarkDone} done={done} />
+        <PromptStepBlock
+          step={step}
+          project={project}
+          onMarkDone={onMarkDone}
+          onDataChange={onDataChange}
+          done={done}
+        />
       )}
       {step.type === 'instruction' && (
         <InstructionStepView step={step} project={project} onMarkDone={onMarkDone} done={done} />
@@ -659,7 +746,7 @@ function StepRunner({
 
       {step.note && <InstructionNote text={step.note} data={project.data} />}
 
-      {step.resultKey && (
+      {step.resultKey && step.type !== 'prompt' && (
         <StepResultField
           resultKey={step.resultKey}
           project={project}
@@ -667,6 +754,44 @@ function StepRunner({
         />
       )}
     </Stack>
+  )
+}
+
+function PromptStepBlock({
+  step,
+  project,
+  onMarkDone,
+  onDataChange,
+  done,
+}: {
+  step: PromptStep
+  project: Project
+  onMarkDone: (d: boolean) => void
+  onDataChange: (data: Record<string, string>) => void
+  done: boolean
+}) {
+  const prompts = useAppStore((s) => s.prompts)
+  const prompt = prompts.find((p) => p.id === step.promptId)
+  const renderedText = useMemo(() => {
+    if (!prompt) return ''
+    const html = substitutePlaceholders(prompt.content, project.data, { html: true })
+    return htmlToPlainText(html)
+  }, [prompt, project.data])
+
+  return (
+    <>
+      <PromptStepView step={step} project={project} onMarkDone={onMarkDone} done={done} />
+      {step.resultKey && (
+        <StepResultField
+          resultKey={step.resultKey}
+          project={project}
+          onDataChange={onDataChange}
+          aiPromptText={step.aiModelId ? renderedText : undefined}
+          aiModelId={step.aiModelId ?? undefined}
+          withImages
+        />
+      )}
+    </>
   )
 }
 
@@ -756,32 +881,93 @@ function StepResultField({
   resultKey,
   project,
   onDataChange,
+  aiPromptText,
+  aiModelId,
+  withImages = false,
 }: {
   resultKey: string
   project: Project
   onDataChange: (data: Record<string, string>) => void
+  aiPromptText?: string
+  aiModelId?: string
+  withImages?: boolean
 }) {
   const value = project.data[resultKey] ?? ''
+  const imagesKey = resultImagesKey(resultKey)
+  const imageUrls = withImages ? parseImageList(project.data[imagesKey]) : []
+  const [generating, setGenerating] = useState(false)
+
+  const handleAiGenerate = async () => {
+    if (!aiModelId) return
+    if (!aiPromptText?.trim()) {
+      notifications.show({ color: 'red', message: 'No prompt text to generate from' })
+      return
+    }
+    if (value.trim() && !window.confirm('Replace existing result with AI output?')) return
+
+    setGenerating(true)
+    notifications.show({
+      id: 'ai-generate-progress',
+      color: 'blue',
+      autoClose: false,
+      message:
+        'Generating… Large models can take several minutes. Keep this tab open.',
+    })
+    try {
+      const { text } = await generateChat(
+        imageUrls.length
+          ? [userVisionMessage(aiPromptText, imageUrls)]
+          : [userTextMessage(aiPromptText)],
+        aiModelId,
+      )
+      onDataChange({ ...project.data, [resultKey]: text })
+      notifications.show({ color: 'green', message: 'Result generated' })
+    } catch (e: unknown) {
+      notifications.show({
+        color: 'red',
+        message: e instanceof Error ? e.message : 'Generate failed',
+      })
+    } finally {
+      notifications.hide('ai-generate-progress')
+      setGenerating(false)
+    }
+  }
+
   return (
     <Stack gap={6} mt="sm">
-      <Group justify="space-between">
+      <Group justify="space-between" wrap="nowrap" align="center">
         <Text size="sm" fw={600}>
           Result <code>({resultKey})</code>
         </Text>
-        {value && (
-          <CopyButton value={value} timeout={1200}>
-            {({ copied, copy }) => (
-              <Button
-                size="xs"
+        <Group gap="xs" wrap="nowrap">
+          {aiPromptText !== undefined && aiModelId && (
+            <Tooltip label="Generate into result">
+              <ActionIcon
                 variant="light"
-                leftSection={copied ? <IconCheck size={14} /> : <IconCopy size={14} />}
-                onClick={copy}
+                color="violet"
+                loading={generating}
+                aria-label="Generate with AI"
+                onClick={() => void handleAiGenerate()}
               >
-                {copied ? 'Copied' : 'Copy'}
-              </Button>
-            )}
-          </CopyButton>
-        )}
+                <IconSparkles size={16} />
+              </ActionIcon>
+            </Tooltip>
+          )}
+          {value && (
+            <CopyButton value={value} timeout={1200}>
+              {({ copied, copy }) => (
+                <Button
+                  size="xs"
+                  variant="light"
+                  leftSection={copied ? <IconCheck size={14} /> : <IconCopy size={14} />}
+                  onClick={copy}
+                >
+                  {copied ? 'Copied' : 'Copy'}
+                </Button>
+              )}
+            </CopyButton>
+          )}
+        </Group>
       </Group>
       <BufferedTextarea
         placeholder="Paste the step result here. It will be saved to project data and can be reused in later steps via placeholders."
@@ -791,6 +977,12 @@ function StepResultField({
         value={value}
         onCommit={(v) => onDataChange({ ...project.data, [resultKey]: v })}
       />
+      {withImages && (
+        <StepImageAttachments
+          value={project.data[imagesKey] ?? ''}
+          onChange={(raw) => onDataChange({ ...project.data, [imagesKey]: raw })}
+        />
+      )}
     </Stack>
   )
 }

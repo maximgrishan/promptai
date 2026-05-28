@@ -12,30 +12,45 @@ const LOWERCASE = 'abcdefghijklmnopqrstuvwxyz'
 const NUMBERS = '0123456789'
 const SYMBOLS = '!@#$%^&*()_+-=[]{}|;:,.<>?'
 
+function pickRandom(chars: string): string {
+  return chars.charAt(Math.floor(Math.random() * chars.length))
+}
+
+function shuffle<T>(items: T[]): T[] {
+  const out = [...items]
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[out[i], out[j]] = [out[j], out[i]]
+  }
+  return out
+}
+
 export function generatePassword(options: PasswordGeneratorOptions): string {
-  let chars = ''
+  const pools: string[] = []
+  if (options.useUppercase) pools.push(UPPERCASE)
+  if (options.useLowercase) pools.push(LOWERCASE)
+  if (options.useNumbers) pools.push(NUMBERS)
+  if (options.useSymbols) pools.push(SYMBOLS)
+  if (!pools.length) pools.push(LOWERCASE)
 
-  if (options.useUppercase) chars += UPPERCASE
-  if (options.useLowercase) chars += LOWERCASE
-  if (options.useNumbers) chars += NUMBERS
-  if (options.useSymbols) chars += SYMBOLS
+  const allChars = pools.join('')
+  const required: string[] = []
 
-  if (!chars) chars = LOWERCASE
-
-  let password = ''
-  const passwordLength = Math.max(1, options.length)
-  
-  if (options.requireExclamation && passwordLength > 0) {
-    password = '!'
-    for (let i = 1; i < passwordLength; i++) {
-      password += chars.charAt(Math.floor(Math.random() * chars.length))
-    }
-    password = password.split('').sort(() => Math.random() - 0.5).join('')
-  } else {
-    for (let i = 0; i < passwordLength; i++) {
-      password += chars.charAt(Math.floor(Math.random() * chars.length))
-    }
+  for (const pool of pools) {
+    required.push(pickRandom(pool))
   }
 
-  return password
+  if (options.requireExclamation) {
+    required.push('!')
+  }
+
+  const minLength = required.length
+  const passwordLength = Math.max(1, options.length, minLength)
+  const password: string[] = [...required]
+
+  while (password.length < passwordLength) {
+    password.push(pickRandom(allChars))
+  }
+
+  return shuffle(password).join('')
 }

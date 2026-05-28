@@ -2,8 +2,32 @@ export interface SiteType {
   id: string
   name: string
   recordsTemplate: string
+  siteTemplateId: string
   createdAt?: string
 }
+
+export interface HuggingFaceModel {
+  id: string
+  label: string
+  model: string
+  maxTokens: number
+}
+
+export interface AiConfig {
+  huggingfaceApiKey: string
+  huggingfaceModels: HuggingFaceModel[]
+  replicateModelHint: string
+  projectApiPublicUrl: string
+  mcpApiKey: string
+}
+
+export const defaultAiConfig = (): AiConfig => ({
+  huggingfaceApiKey: '',
+  huggingfaceModels: [],
+  replicateModelHint: '',
+  projectApiPublicUrl: '',
+  mcpApiKey: '',
+})
 
 export interface Country {
   id: string
@@ -70,6 +94,8 @@ export interface BaseStep {
 export interface PromptStep extends BaseStep {
   type: 'prompt'
   promptId: string | null
+  /** Settings → AI model id; required for AI generate on Process */
+  aiModelId?: string | null
 }
 
 export interface InstructionStep extends BaseStep {

@@ -19,6 +19,7 @@ function rowToSiteType(r: any): SiteType {
     id: r.id,
     name: r.name,
     recordsTemplate: r.records_template ?? '',
+    siteTemplateId: r.site_template_id ?? 'webcopy',
     createdAt: r.created_at,
   }
 }
@@ -135,7 +136,7 @@ export const api = {
   async createSiteType(name: string): Promise<SiteType> {
     const { data, error } = await supabase
       .from('site_types')
-      .insert({ name })
+      .insert({ name, site_template_id: 'webcopy' })
       .select()
       .single()
     if (error) throw error
@@ -145,6 +146,7 @@ export const api = {
     const update: Record<string, unknown> = {}
     if (patch.name !== undefined) update.name = patch.name
     if (patch.recordsTemplate !== undefined) update.records_template = patch.recordsTemplate
+    if (patch.siteTemplateId !== undefined) update.site_template_id = patch.siteTemplateId
     const { error } = await supabase.from('site_types').update(update).eq('id', id)
     if (error) throw error
   },
@@ -462,6 +464,15 @@ export const api = {
       .from('app_settings')
       .select('*')
       .eq('key', 'password_generator')
+      .maybeSingle()
+    if (error) throw error
+    return data
+  },
+  async getAppSetting(key: string): Promise<any> {
+    const { data, error } = await supabase
+      .from('app_settings')
+      .select('*')
+      .eq('key', key)
       .maybeSingle()
     if (error) throw error
     return data
