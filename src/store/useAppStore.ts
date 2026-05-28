@@ -5,6 +5,7 @@ import type {
   AiConfig,
   ChecklistTemplate,
   Country,
+  CursorBuildRules,
   Placeholder,
   ProcessStep,
   ProcessTemplate,
@@ -19,6 +20,15 @@ import { defaultAiConfig } from '../types/domain'
 import { normalizeStep, normalizeSteps } from '../lib/steps'
 
 type Status = 'idle' | 'loading' | 'ready' | 'error'
+
+function normalizeCursorBuildRules(value: unknown): CursorBuildRules {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+  const out: CursorBuildRules = {}
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    if (typeof v === 'string') out[k] = v
+  }
+  return out
+}
 
 function updateStepsWithTemplateInMemory(steps: ProcessStep[], templateId: string, newStep: ProcessStep): ProcessStep[] {
   return steps.map((step) => {
@@ -60,6 +70,7 @@ interface AppState {
   projects: Project[]
   passwordGeneratorSettings: PasswordGeneratorSettings
   aiConfig: AiConfig
+  cursorBuildRules: CursorBuildRules
 
   init: () => Promise<void>
 
@@ -113,6 +124,7 @@ interface AppState {
   // password generator settings
   updatePasswordGeneratorSettings: (patch: Partial<PasswordGeneratorSettings>) => Promise<void>
   updateAiConfig: (patch: Partial<AiConfig>) => Promise<void>
+  updateCursorBuildRules: (rules: CursorBuildRules) => Promise<void>
 }
 
 export const useAppStore = create<AppState>((set, get) => ({
@@ -135,12 +147,13 @@ export const useAppStore = create<AppState>((set, get) => ({
     requireExclamation: false,
   },
   aiConfig: defaultAiConfig(),
+  cursorBuildRules: {},
 
   async init() {
     if (get().status === 'loading' || get().status === 'ready') return
     set({ status: 'loading', error: null })
     try {
-      const [siteTypes, countries, placeholders, prompts, checklists, stepTemplates, processes, projects, appSettings, aiSettings] =
+      const [siteTypes, countries, placeholders, prompts, checklists, stepTemplates, processes, projects, appSettings, aiSettings, cursorRulesRow] =
         await Promise.all([
           api.listSiteTypes(),
           api.listCountries(),
@@ -152,6 +165,7 @@ export const useAppStore = create<AppState>((set, get) => ({
           api.listProjects(),
           api.getAppSettings(),
           api.getAppSetting('ai_config'),
+          api.getAppSetting('cursor_build_rules'),
         ])
       const passwordGeneratorSettings = appSettings?.value ?? {
         length: 16,
@@ -162,6 +176,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         requireExclamation: false,
       }
       const aiConfig = normalizeAiConfig(aiSettings?.value ?? {})
+      const cursorBuildRules = normalizeCursorBuildRules(cursorRulesRow?.value)
       set({
         status: 'ready',
         siteTypes,
@@ -180,6 +195,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         projects,
         passwordGeneratorSettings,
         aiConfig,
+        cursorBuildRules,
       })
     } catch (err: any) {
       console.error(err)
@@ -389,6 +405,16 @@ export const useAppStore = create<AppState>((set, get) => ({
       await api.updateAppSettings('ai_config', updated)
     } catch (err) {
       console.error('Failed to save AI settings:', err)
+      throw err
+    }
+  },
+
+  async updateCursorBuildRules(rules: CursorBuildRules) {
+    set({ cursorBuildRules: rules })
+    try {
+      await api.updateAppSettings('cursor_build_rules', rules)
+    } catch (err) {
+      console.error('Failed to save cursor build rules:', err)
       throw err
     }
   },

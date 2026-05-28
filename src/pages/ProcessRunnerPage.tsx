@@ -50,8 +50,8 @@ import { StepImageAttachments } from '../components/StepImageAttachments'
 import { parseImageList, resultImagesKey } from '../lib/imageAttachments'
 import {
   generateChat,
+  downloadProjectArchive,
   prepareProject,
-  projectArchiveUrl,
   userTextMessage,
   userVisionMessage,
 } from '../lib/projectApi'
@@ -370,6 +370,27 @@ function ProjectServerActions({ project }: { project: Project }) {
     }
   }
 
+  const handleExportZip = async () => {
+    if (!isPrepared) return
+    setLoading('export')
+    try {
+      const base =
+        project.data.DOMAIN?.trim() ||
+        project.data.PROJECT_NAME?.trim() ||
+        project.name ||
+        'project'
+      const safe = base.replace(/[^\w.-]+/g, '_')
+      await downloadProjectArchive(project.id, `${safe}.zip`)
+    } catch (e: unknown) {
+      notifications.show({
+        color: 'red',
+        message: e instanceof Error ? e.message : 'Export failed',
+      })
+    } finally {
+      setLoading(null)
+    }
+  }
+
   return (
     <Stack gap={6} align="flex-end" style={{ flexShrink: 0 }}>
       <Group gap={6}>
@@ -377,6 +398,7 @@ function ProjectServerActions({ project }: { project: Project }) {
           {isPrepared ? 'Ready' : 'Not created'}
         </Badge>
         <Button
+          type="button"
           size="xs"
           variant="light"
           loading={loading === 'prepare'}
@@ -385,17 +407,16 @@ function ProjectServerActions({ project }: { project: Project }) {
           Create zip
         </Button>
         <Tooltip
-          label={isPrepared ? 'Download project zip' : 'Run Create site first'}
+          label={isPrepared ? 'Download project zip' : 'Run Create zip first'}
           disabled={isPrepared}
         >
           <Button
+            type="button"
             size="xs"
             variant="default"
-            component={isPrepared ? 'a' : 'button'}
-            href={isPrepared ? projectArchiveUrl(project.id) : undefined}
-            download={isPrepared ? true : undefined}
             disabled={!isPrepared}
-            onClick={() => isPrepared && setLoading('export')}
+            loading={loading === 'export'}
+            onClick={() => void handleExportZip()}
           >
             Export zip
           </Button>

@@ -1,9 +1,16 @@
 import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
 
 export default defineConfig({
-  root: '.',
+  plugins: [react()],
   build: {
-    outDir: 'dist',
-    emptyOutDir: true,
+    cssCodeSplit: false,
+    rollupOptions: {
+      output: {
+        inlineDynamicImports: true,
+        entryFileNames: 'assets/index-[hash].js',
+        assetFileNames: 'assets/index-[hash][extname]',
+      },
+    },
   },
 })

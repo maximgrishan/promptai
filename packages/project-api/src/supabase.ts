@@ -54,6 +54,27 @@ export async function fetchSiteTemplateId(siteTypeId: string | null): Promise<st
   return (data as { site_template_id?: string } | null)?.site_template_id ?? 'webcopy'
 }
 
+export type CursorBuildRulesMap = Record<string, string>
+
+export async function fetchCursorBuildRules(): Promise<CursorBuildRulesMap> {
+  const { supabaseUrl, supabaseServiceKey } = getRuntimeConfig()
+  if (!supabaseUrl || !supabaseServiceKey) return {}
+  const supabase = getSupabase()
+  const { data, error } = await supabase
+    .from('app_settings')
+    .select('value')
+    .eq('key', 'cursor_build_rules')
+    .maybeSingle()
+  if (error) throw error
+  const value = data?.value
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+  const out: CursorBuildRulesMap = {}
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    if (typeof v === 'string') out[k] = v
+  }
+  return out
+}
+
 export async function getAiConfig(): Promise<{
   huggingfaceApiKey: string
   huggingfaceModels: HuggingFaceModelEntry[]

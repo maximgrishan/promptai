@@ -1,3 +1,9 @@
+export type CursorBuildRules = Record<string, string>
+
+export const CURSOR_BUILD_TEMPLATE_IDS = ['webcopy'] as const
+
+export type CursorBuildTemplateId = (typeof CURSOR_BUILD_TEMPLATE_IDS)[number]
+
 export interface SiteType {
   id: string
   name: string

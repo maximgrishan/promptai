@@ -8,11 +8,18 @@ function apiPath(path: string): string {
   return base ? `${base}${normalized}` : normalized
 }
 
-function headers(): HeadersInit {
-  const h: Record<string, string> = { 'Content-Type': 'application/json' }
+function headers(json = true): HeadersInit {
+  const h: Record<string, string> = {}
+  if (json) h['Content-Type'] = 'application/json'
   const key = import.meta.env.VITE_PROJECT_API_SECRET
   if (key) h['x-api-key'] = key
   return h
+}
+
+function archiveFilenameFromDisposition(header: string | null): string | null {
+  if (!header) return null
+  const match = /filename\*?=(?:UTF-8''|")?([^";]+)/i.exec(header)
+  return match?.[1]?.replace(/"/g, '').trim() ?? null
 }
 
 async function parse<T>(res: Response): Promise<T> {
@@ -52,12 +59,36 @@ export async function getPrepareStatus(projectId: string) {
   return parse<{ prepareStatus: string; path: string | null }>(res)
 }
 
-export function projectArchiveUrl(projectId: string) {
-  const path = apiPath(`/api/projects/${projectId}/archive`)
-  const key = import.meta.env.VITE_PROJECT_API_SECRET
-  if (!key) return path
-  const sep = path.includes('?') ? '&' : '?'
-  return `${path}${sep}apiKey=${encodeURIComponent(key)}`
+export async function downloadProjectArchive(
+  projectId: string,
+  fallbackFilename = 'project.zip',
+): Promise<void> {
+  const res = await fetch(apiPath(`/api/projects/${projectId}/archive`), {
+    headers: headers(false),
+  })
+  if (!res.ok) {
+    const raw = await res.text()
+    let message = raw.trim() || res.statusText
+    try {
+      const data = JSON.parse(raw) as { error?: string }
+      if (data.error) message = data.error
+    } catch {
+      /* not json */
+    }
+    throw new Error(message)
+  }
+  const blob = await res.blob()
+  const name =
+    archiveFilenameFromDisposition(res.headers.get('Content-Disposition')) ?? fallbackFilename
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = name
+  link.rel = 'noopener'
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  URL.revokeObjectURL(url)
 }
 
 export type ChatContentPart =

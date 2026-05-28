@@ -2,6 +2,11 @@ import fs from 'fs-extra'
 import path from 'node:path'
 import { config } from './config.js'
 import {
+  buildRulesPlaceholderValues,
+  substitutePlaceholders,
+} from './placeholders.js'
+import {
+  fetchCursorBuildRules,
   fetchProject,
   fetchSiteTemplateId,
   getReplicateModelHint,
@@ -30,6 +35,17 @@ function pickDesignSystemMd(data: Record<string, string>): string {
   return ''
 }
 
+const TEMPLATE_COPY_SKIP_DIRS = new Set(['node_modules', 'dist', 'dist-ssr', '.git'])
+
+function shouldCopyTemplateFile(src: string, templatePath: string): boolean {
+  const rel = path.relative(templatePath, src)
+  if (!rel) return true
+  const parts = rel.split(path.sep)
+  if (parts.some((p) => TEMPLATE_COPY_SKIP_DIRS.has(p))) return false
+  if (parts.some((p) => p.endsWith('.tsbuildinfo'))) return false
+  return true
+}
+
 export async function prepareProject(projectId: string, clean = false): Promise<string> {
   const project = await fetchProject(projectId)
   const templateId = await fetchSiteTemplateId(project.site_type_id)
@@ -45,7 +61,10 @@ export async function prepareProject(projectId: string, clean = false): Promise<
   }
 
   await fs.ensureDir(config.projectsRoot)
-  await fs.copy(templatePath, dest, { overwrite: true })
+  await fs.copy(templatePath, dest, {
+    overwrite: true,
+    filter: (src) => shouldCopyTemplateFile(src, templatePath),
+  })
 
   const designMd = pickDesignSystemMd(project.data)
   const replicateModel = await getReplicateModelHint()
@@ -67,22 +86,6 @@ export async function prepareProject(projectId: string, clean = false): Promise<
   const legacyDesignImages = path.join(cursorDir, 'design-images')
   if (await fs.pathExists(legacyDesignImages)) {
     await fs.remove(legacyDesignImages)
-  }
-
-  const legacyProaiCursor = path.join(dest, '.proai', 'cursor')
-  if (await fs.pathExists(legacyProaiCursor)) {
-    await fs.remove(legacyProaiCursor)
-  }
-  const legacyBundle = path.join(dest, '.proai', 'bundle.json')
-  if (await fs.pathExists(legacyBundle)) {
-    await fs.remove(legacyBundle)
-  }
-  const legacyProaiDir = path.join(dest, '.proai')
-  if (await fs.pathExists(legacyProaiDir)) {
-    const proaiEntries = await fs.readdir(legacyProaiDir)
-    if (proaiEntries.length === 0) {
-      await fs.remove(legacyProaiDir)
-    }
   }
 
   for (const legacyFile of [
@@ -123,6 +126,17 @@ export async function prepareProject(projectId: string, clean = false): Promise<
     if (text) {
       await fs.writeFile(path.join(cursorDir, `structure-${slug}.md`), text, 'utf8')
     }
+  }
+
+  const rulesByTemplate = await fetchCursorBuildRules()
+  const buildRulesTemplate = rulesByTemplate[templateId]?.trim() ?? ''
+  const buildRulesPath = path.join(cursorDir, 'build-rules.md')
+  if (buildRulesTemplate) {
+    const placeholderValues = buildRulesPlaceholderValues(project.data, bundle)
+    const buildRules = substitutePlaceholders(buildRulesTemplate, placeholderValues)
+    await fs.writeFile(buildRulesPath, buildRules, 'utf8')
+  } else if (await fs.pathExists(buildRulesPath)) {
+    await fs.remove(buildRulesPath)
   }
 
   await updateProjectData(projectId, {

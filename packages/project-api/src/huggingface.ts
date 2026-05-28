@@ -12,7 +12,25 @@ export type ChatMessage = {
   content: ChatContentPart[]
 }
 
+const HF_GATEWAY_ERRORS: Record<number, string> = {
+  502: 'Hugging Face gateway error (502). Retry in a minute or use model:id:fastest in Settings → AI.',
+  503: 'Hugging Face service unavailable (503). Retry later.',
+  504: 'Hugging Face gateway timeout (504). Use a lighter model or add :fastest to the model id, then retry.',
+}
+
+function looksLikeHtml(body: string): boolean {
+  const s = body.trimStart().slice(0, 200).toLowerCase()
+  return s.startsWith('<!doctype') || s.startsWith('<html')
+}
+
 function hfErrorMessage(status: number, body: string): string {
+  const gateway = HF_GATEWAY_ERRORS[status]
+  if (gateway) return gateway
+
+  if (looksLikeHtml(body)) {
+    return `Hugging Face returned HTTP ${status}. Retry or change the model in Settings → AI.`
+  }
+
   try {
     const parsed = JSON.parse(body) as {
       error?: { message?: string }
@@ -22,7 +40,11 @@ function hfErrorMessage(status: number, body: string): string {
   } catch {
     /* plain text */
   }
-  return body.trim() || `HTTP ${status}`
+
+  const trimmed = body.trim()
+  if (!trimmed) return `HTTP ${status}`
+  if (trimmed.length > 500) return `HTTP ${status}: ${trimmed.slice(0, 200)}…`
+  return trimmed
 }
 
 export function userTextMessage(text: string): ChatMessage {
@@ -78,6 +100,7 @@ export async function generateChat(
         model,
         messages,
         max_tokens: maxTokens,
+        stream: false,
         temperature: 1,
         top_p: 0.95,
       }),

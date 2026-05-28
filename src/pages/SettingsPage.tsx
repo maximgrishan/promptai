@@ -20,6 +20,7 @@ import layout from '../components/PageLayout.module.css'
 import { notifications } from '@mantine/notifications'
 import type { ChecklistTemplate, Country, Placeholder, SiteType } from '../types/domain'
 import { AiSettingsPanel } from './settings/AiSettingsPanel'
+import { CursorBuildPanel } from './settings/CursorBuildPanel'
 
 const sections = [
   { to: '/settings/site-types', label: 'Site Types' },
@@ -28,6 +29,7 @@ const sections = [
   { to: '/settings/checklists', label: 'Checklists' },
   { to: '/settings/password-generator', label: 'Password Generator' },
   { to: '/settings/ai', label: 'AI' },
+  { to: '/settings/cursor-build', label: 'Cursor build' },
 ]
 
 export function SettingsPage() {
@@ -71,6 +73,7 @@ export function SettingsPage() {
         <Route path="checklists" element={<ChecklistsPanel />} />
         <Route path="password-generator" element={<PasswordGeneratorPanel />} />
         <Route path="ai" element={<AiSettingsPanel />} />
+        <Route path="cursor-build" element={<CursorBuildPanel />} />
         <Route path="*" element={<SectionRedirect />} />
       </Routes>
     </>

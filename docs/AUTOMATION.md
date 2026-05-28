@@ -3,7 +3,7 @@
 ## Architecture
 
 1. **Admin (SPA)** — timeline, **Prompt** steps with optional Result key + AI generate (HuggingFace via project-api), **Prepare project** / **Export zip**.
-2. **project-api** — copies `templates/{siteTemplateId}/` to `data/projects/{id}/`, writes Cursor inputs under `.cursor/` (`bundle.json`, `design-system.md` from `DESIGN_SYSTEM_MD` / `DESIGN_SYSTEM`, `structure-{page}.md`). Prompt step images (`{RESULT_KEY}_IMAGES`) are only for AI generate in admin, not exported. Skill: `.cursor/skills/proai-build/`.
+2. **project-api** — copies `templates/{siteTemplateId}/` to `data/projects/{id}/`, writes Cursor inputs under `.cursor/` (`build-rules.md` only when set in Settings → Cursor build, `bundle.json`, `design-system.md`, `structure-{page}.md`). Prompt step images (`{RESULT_KEY}_IMAGES`) are only for AI generate in admin, not exported. Skill: `.cursor/skills/proai-build/`. Images: `public/assets/img/`.
 3. **Cursor + proaiprompt-mcp** — `pull_project` → workspace; run Skill `proai-build` to build the site (Replicate MCP for images).
 
 ## Production build (single `dist/`)
