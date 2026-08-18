@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
-import { Button, Group, Select, Stack, Text, Textarea, Title } from '@mantine/core'
+import { Button, Group, Select, Stack, Textarea } from '@mantine/core'
 import { IconDeviceFloppy } from '@tabler/icons-react'
 import { notifications } from '@mantine/notifications'
 import { useAppStore } from '../../store/useAppStore'
 import { CURSOR_BUILD_TEMPLATE_IDS } from '../../types/domain'
+import layout from '../../components/PageLayout.module.css'
 
 const templateOptions = CURSOR_BUILD_TEMPLATE_IDS.map((id) => ({
   value: id,
@@ -36,18 +37,13 @@ export function CursorBuildPanel() {
   }
 
   return (
-    <Stack maw={900}>
-      <div>
-        <Title order={4} mb={4}>
-          Cursor build rules
-        </Title>
-        <Text size="sm" c="dimmed">
-          Markdown for the agent (written to <code>.cursor/build-rules.md</code> on Prepare when not
-          empty). Use <strong>**DOMAIN**</strong>, <strong>**SPHERE**</strong>,{' '}
-          <strong>**PROJECT_NAME**</strong>, <strong>**CONTACT_EMAIL**</strong> and other keys from
-          project data.
-        </Text>
-      </div>
+    <Stack className={layout.settingsContent} gap="lg">
+      <p className={layout.settingsLead}>
+        Markdown for the agent (written to <code>.cursor/build-rules.md</code> on Prepare when not
+        empty). Use <strong>**DOMAIN**</strong>, <strong>**SPHERE**</strong>,{' '}
+        <strong>**PROJECT_NAME**</strong>, <strong>**CONTACT_EMAIL**</strong> and other keys from
+        project data.
+      </p>
 
       <Select
         label="Site template"

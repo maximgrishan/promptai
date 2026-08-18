@@ -10,8 +10,7 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "api:dev": "npm run dev -w @proaiprompt/project-api",
-    "dev:all": "npx concurrently -n web,api -c blue,green \"npm run dev\" \"npm run api:dev\"",
-    "mcp:build": "npm run build -w @proaiprompt/mcp"
+    "dev:all": "npx concurrently -n web,api -c blue,green \"npm run dev\" \"npm run api:dev\""
   },
   "workspaces": [
     "packages/*"

@@ -28,6 +28,7 @@ const sections = [
   { to: '/settings/countries', label: 'Countries' },
   { to: '/settings/checklists', label: 'Checklists' },
   { to: '/settings/password-generator', label: 'Password Generator' },
+  { to: '/settings/proxy-generator', label: 'Proxy Generator' },
   { to: '/settings/ai', label: 'AI' },
   { to: '/settings/cursor-build', label: 'Cursor build' },
 ]
@@ -44,38 +45,36 @@ export function SettingsPage() {
         </div>
       </div>
 
-      <Group gap={6} mb="lg">
+      <nav className={layout.settingsTabs}>
         {sections.map((s) => (
           <NavLink
             key={s.to}
             to={s.to}
-            style={({ isActive }) => ({
-              padding: '8px 14px',
-              borderRadius: 10,
-              fontSize: 13,
-              fontWeight: 500,
-              textDecoration: 'none',
-              color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
-              background: isActive ? 'var(--accent-soft)' : 'var(--bg-card)',
-              border: '1px solid var(--border-subtle)',
-            })}
+            className={({ isActive }) =>
+              `${layout.settingsTab} ${isActive ? layout.settingsTabActive : ''}`
+            }
           >
             {s.label}
           </NavLink>
         ))}
-      </Group>
+      </nav>
 
-      <Routes>
-        <Route path="/" element={<Navigate to="site-types" replace />} />
-        <Route path="site-types" element={<SiteTypesPanel />} />
-        <Route path="placeholders" element={<PlaceholdersPanel />} />
-        <Route path="countries" element={<CountriesPanel />} />
-        <Route path="checklists" element={<ChecklistsPanel />} />
-        <Route path="password-generator" element={<PasswordGeneratorPanel />} />
-        <Route path="ai" element={<AiSettingsPanel />} />
-        <Route path="cursor-build" element={<CursorBuildPanel />} />
-        <Route path="*" element={<SectionRedirect />} />
-      </Routes>
+      <div className={`${layout.panel} ${layout.settingsBody}`}>
+        <div className={layout.panelScroll}>
+          <Routes>
+            <Route path="/" element={<Navigate to="site-types" replace />} />
+            <Route path="site-types" element={<SiteTypesPanel />} />
+            <Route path="placeholders" element={<PlaceholdersPanel />} />
+            <Route path="countries" element={<CountriesPanel />} />
+            <Route path="checklists" element={<ChecklistsPanel />} />
+            <Route path="password-generator" element={<PasswordGeneratorPanel />} />
+            <Route path="proxy-generator" element={<ProxyGeneratorPanel />} />
+            <Route path="ai" element={<AiSettingsPanel />} />
+            <Route path="cursor-build" element={<CursorBuildPanel />} />
+            <Route path="*" element={<SectionRedirect />} />
+          </Routes>
+        </div>
+      </div>
     </>
   )
 }
@@ -106,8 +105,11 @@ function SiteTypesPanel() {
   }
 
   return (
-    <Stack maw={720}>
-      <Group>
+    <Stack className={layout.settingsContent} gap="lg">
+      <p className={layout.settingsLead}>
+        Each project needs a site type to bind prompts and processes.
+      </p>
+      <Group align="flex-end">
         <TextInput
           placeholder="e.g. Online Courses"
           value={name}
@@ -242,11 +244,11 @@ function PlaceholdersPanel() {
   }
 
   return (
-    <Stack maw={820}>
-      <Text size="sm" c="dimmed">
+    <Stack className={layout.settingsContent} gap="lg">
+      <p className={layout.settingsLead}>
         Project-scoped placeholders are filled per-project (e.g., <code>**DOMAIN**</code>) and
         substitute into all prompts. Prompt-scoped ones are intended as inline custom keys.
-      </Text>
+      </p>
       <Group align="flex-end">
         <TextInput
           label="Name"
@@ -336,7 +338,7 @@ function PlaceholderRow({
     <Table.Tr>
       <Table.Td>
         <TextInput
-          variant="unstyled"
+          size="sm"
           value={name}
           onChange={(e) => setName(e.currentTarget.value)}
           onKeyDown={(e) => e.key === 'Enter' && void save()}
@@ -344,7 +346,7 @@ function PlaceholderRow({
       </Table.Td>
       <Table.Td>
         <TextInput
-          variant="unstyled"
+          size="sm"
           value={description}
           onChange={(e) => setDescription(e.currentTarget.value)}
           onKeyDown={(e) => e.key === 'Enter' && void save()}
@@ -352,7 +354,7 @@ function PlaceholderRow({
       </Table.Td>
       <Table.Td>
         <Select
-          variant="unstyled"
+          size="sm"
           data={[
             { value: 'project', label: 'Project' },
             { value: 'prompt', label: 'Prompt' },
@@ -385,6 +387,7 @@ function CountriesPanel() {
   const remove = useAppStore((s) => s.removeCountry)
   const [draft, setDraft] = useState<Omit<Country, 'id'>>({
     name: '',
+    countryCode: '',
     phoneFormat: '',
     zipFormat: '',
     city: '',
@@ -393,20 +396,27 @@ function CountriesPanel() {
   const handleAdd = async () => {
     if (!draft.name.trim()) return
     await add(draft)
-    setDraft({ name: '', phoneFormat: '', zipFormat: '', city: '' })
+    setDraft({ name: '', countryCode: '', phoneFormat: '', zipFormat: '', city: '' })
   }
 
   return (
-    <Stack>
-      <Text size="sm" c="dimmed">
-        Manage country presets (phone format, zip, city). Used as autofill in Data Form steps.
-      </Text>
+    <Stack className={layout.settingsContent} gap="lg">
+      <p className={layout.settingsLead}>
+        Country presets (phone, zip, city, proxy country code). Used as autofill in Data Form steps.
+      </p>
       <Group align="flex-end" wrap="wrap">
         <TextInput
           label="Country"
           placeholder="Latvia"
           value={draft.name}
           onChange={(e) => setDraft({ ...draft, name: e.currentTarget.value })}
+        />
+        <TextInput
+          label="Code"
+          placeholder="lv"
+          w={90}
+          value={draft.countryCode}
+          onChange={(e) => setDraft({ ...draft, countryCode: e.currentTarget.value.toLowerCase() })}
         />
         <TextInput
           label="Phone format"
@@ -443,6 +453,7 @@ function CountriesPanel() {
           <Table.Thead>
             <Table.Tr>
               <Table.Th>Country</Table.Th>
+              <Table.Th>Code</Table.Th>
               <Table.Th>Phone</Table.Th>
               <Table.Th>Zip</Table.Th>
               <Table.Th>City</Table.Th>
@@ -474,6 +485,7 @@ function CountryRow({
 
   const dirty =
     draft.name !== item.name ||
+    draft.countryCode !== item.countryCode ||
     draft.phoneFormat !== item.phoneFormat ||
     draft.zipFormat !== item.zipFormat ||
     draft.city !== item.city
@@ -495,7 +507,7 @@ function CountryRow({
     <Table.Tr>
       <Table.Td>
         <TextInput
-          variant="unstyled"
+          size="sm"
           value={draft.name}
           onChange={(e) => setDraft({ ...draft, name: e.currentTarget.value })}
           onKeyDown={onEnter}
@@ -503,7 +515,15 @@ function CountryRow({
       </Table.Td>
       <Table.Td>
         <TextInput
-          variant="unstyled"
+          size="sm"
+          value={draft.countryCode}
+          onChange={(e) => setDraft({ ...draft, countryCode: e.currentTarget.value.toLowerCase() })}
+          onKeyDown={onEnter}
+        />
+      </Table.Td>
+      <Table.Td>
+        <TextInput
+          size="sm"
           value={draft.phoneFormat}
           onChange={(e) => setDraft({ ...draft, phoneFormat: e.currentTarget.value })}
           onKeyDown={onEnter}
@@ -511,7 +531,7 @@ function CountryRow({
       </Table.Td>
       <Table.Td>
         <TextInput
-          variant="unstyled"
+          size="sm"
           value={draft.zipFormat}
           onChange={(e) => setDraft({ ...draft, zipFormat: e.currentTarget.value })}
           onKeyDown={onEnter}
@@ -519,7 +539,7 @@ function CountryRow({
       </Table.Td>
       <Table.Td>
         <TextInput
-          variant="unstyled"
+          size="sm"
           value={draft.city}
           onChange={(e) => setDraft({ ...draft, city: e.currentTarget.value })}
           onKeyDown={onEnter}
@@ -553,14 +573,14 @@ function ChecklistsPanel() {
   const current = checklists.find((c) => c.id === selected) ?? null
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: '280px 1fr', gap: 16 }}>
-      <Stack>
-        <Group justify="space-between">
-          <Text size="sm" fw={600}>
-            Templates
-          </Text>
+    <div className={layout.split} style={{ minHeight: '100%' }}>
+      <div>
+        <div className={layout.panelHeader}>
+          <span className={layout.panelTitle}>Templates</span>
           <Tooltip label="New checklist">
             <ActionIcon
+              variant="light"
+              size="xl"
               onClick={async () => {
                 const c = await add({
                   name: 'New checklist',
@@ -570,10 +590,10 @@ function ChecklistsPanel() {
                 setSelected(c.id)
               }}
             >
-              <IconPlus size={16} />
+              <IconPlus size={18} />
             </ActionIcon>
           </Tooltip>
-        </Group>
+        </div>
         <Stack gap={4}>
           {checklists.map((c) => (
             <button
@@ -589,7 +609,7 @@ function ChecklistsPanel() {
             </button>
           ))}
         </Stack>
-      </Stack>
+      </div>
 
       {current ? (
         <ChecklistEditor
@@ -605,9 +625,9 @@ function ChecklistsPanel() {
           }}
         />
       ) : (
-        <Text c="dimmed" size="sm">
+        <div className={layout.emptyState}>
           Select or create a checklist template.
-        </Text>
+        </div>
       )}
     </div>
   )
@@ -647,7 +667,7 @@ function ChecklistEditor({
 
   return (
     <Stack>
-      <Group>
+      <Group align="flex-end" wrap="nowrap">
         <TextInput
           label="Name"
           value={name}
@@ -662,12 +682,12 @@ function ChecklistEditor({
           onChange={(v) => onUpdate({ siteTypeId: v || null })}
           w={200}
         />
-        <Button mt={22} disabled={!dirty} onClick={() => void save()}>
+        <Button disabled={!dirty} onClick={() => void save()}>
           Save
         </Button>
-        <Button color="red" variant="light" mt={22} onClick={onDelete}>
-          Delete
-        </Button>
+        <ActionIcon color="red" variant="light" size="lg" onClick={onDelete}>
+          <IconTrash size={18} />
+        </ActionIcon>
       </Group>
       <Textarea
         label="Items (one per line)"
@@ -704,57 +724,140 @@ function PasswordGeneratorPanel() {
   }
 
   return (
-    <Stack gap="lg">
-      <div style={{ maxWidth: 200 }}>
-        <Text fw={500} mb="sm">
-          Password Length
+    <Stack className={layout.settingsContent} gap="lg">
+      <p className={layout.settingsLead}>
+        Defaults for generated passwords in Data Form steps.
+      </p>
+      <TextInput
+        label="Password length"
+        type="number"
+        min="1"
+        max="128"
+        value={length}
+        onChange={(e) => setLength(e.currentTarget.value)}
+        placeholder="16"
+        maw={200}
+      />
+      <Stack gap="xs">
+        <Text size="sm" fw={600}>
+          Character types
         </Text>
-        <TextInput
-          type="number"
-          min="1"
-          max="128"
-          value={length}
-          onChange={(e) => setLength(e.currentTarget.value)}
-          placeholder="16"
+        <Checkbox
+          label="Uppercase (A-Z)"
+          checked={useUppercase}
+          onChange={(e) => setUseUppercase(e.currentTarget.checked)}
         />
-      </div>
-
+        <Checkbox
+          label="Lowercase (a-z)"
+          checked={useLowercase}
+          onChange={(e) => setUseLowercase(e.currentTarget.checked)}
+        />
+        <Checkbox
+          label="Numbers (0-9)"
+          checked={useNumbers}
+          onChange={(e) => setUseNumbers(e.currentTarget.checked)}
+        />
+        <Checkbox
+          label="Symbols (!@#$%^&*)"
+          checked={useSymbols}
+          onChange={(e) => setUseSymbols(e.currentTarget.checked)}
+        />
+        <Checkbox
+          label='Require exclamation mark (!)'
+          checked={requireExclamation}
+          onChange={(e) => setRequireExclamation(e.currentTarget.checked)}
+        />
+      </Stack>
       <div>
-        <Text fw={500} mb="sm">
-          Character Types
+        <Button onClick={handleSave} leftSection={<IconDeviceFloppy size={16} />}>
+          Save
+        </Button>
+      </div>
+    </Stack>
+  )
+}
+
+function ProxyGeneratorPanel() {
+  const settings = useAppStore((s) => s.proxyGeneratorSettings)
+  const updateSettings = useAppStore((s) => s.updateProxyGeneratorSettings)
+  const [template, setTemplate] = useState(settings.template)
+  const [length, setLength] = useState(String(settings.length))
+  const [useUppercase, setUseUppercase] = useState(settings.useUppercase)
+  const [useLowercase, setUseLowercase] = useState(settings.useLowercase)
+  const [useNumbers, setUseNumbers] = useState(settings.useNumbers)
+  const [useSymbols, setUseSymbols] = useState(settings.useSymbols)
+  const [requireExclamation, setRequireExclamation] = useState(settings.requireExclamation)
+
+  const handleSave = async () => {
+    await updateSettings({
+      template: template.trim(),
+      length: Math.max(1, Math.min(128, parseInt(length) || 8)),
+      useUppercase,
+      useLowercase,
+      useNumbers,
+      useSymbols,
+      requireExclamation,
+    })
+    notifications.show({ color: 'green', message: 'Proxy generator settings saved' })
+  }
+
+  return (
+    <Stack className={layout.settingsContent} gap="lg">
+      <p className={layout.settingsLead}>
+        Template for Proxy fields in Data Form. Use {'{COUNTRY}'} for the country code from Settings
+        → Countries and {'{SESSION}'} for the generated session id.
+      </p>
+      <Textarea
+        label="Proxy template"
+        autosize
+        minRows={3}
+        value={template}
+        onChange={(e) => setTemplate(e.currentTarget.value)}
+        styles={{ input: { fontFamily: 'monospace', fontSize: 13 } }}
+      />
+      <TextInput
+        label="Session length"
+        type="number"
+        min="1"
+        max="128"
+        value={length}
+        onChange={(e) => setLength(e.currentTarget.value)}
+        placeholder="8"
+        maw={200}
+      />
+      <Stack gap="xs">
+        <Text size="sm" fw={600}>
+          Session character types
         </Text>
-        <Stack gap="xs">
-          <Checkbox
-            label="Uppercase (A-Z)"
-            checked={useUppercase}
-            onChange={(e) => setUseUppercase(e.currentTarget.checked)}
-          />
-          <Checkbox
-            label="Lowercase (a-z)"
-            checked={useLowercase}
-            onChange={(e) => setUseLowercase(e.currentTarget.checked)}
-          />
-          <Checkbox
-            label="Numbers (0-9)"
-            checked={useNumbers}
-            onChange={(e) => setUseNumbers(e.currentTarget.checked)}
-          />
-          <Checkbox
-            label="Symbols (!@#$%^&*)"
-            checked={useSymbols}
-            onChange={(e) => setUseSymbols(e.currentTarget.checked)}
-          />
-          <Checkbox
-            label='Require exclamation mark (!)'
-            checked={requireExclamation}
-            onChange={(e) => setRequireExclamation(e.currentTarget.checked)}
-          />
-        </Stack>
-      </div>
-
+        <Checkbox
+          label="Uppercase (A-Z)"
+          checked={useUppercase}
+          onChange={(e) => setUseUppercase(e.currentTarget.checked)}
+        />
+        <Checkbox
+          label="Lowercase (a-z)"
+          checked={useLowercase}
+          onChange={(e) => setUseLowercase(e.currentTarget.checked)}
+        />
+        <Checkbox
+          label="Numbers (0-9)"
+          checked={useNumbers}
+          onChange={(e) => setUseNumbers(e.currentTarget.checked)}
+        />
+        <Checkbox
+          label="Symbols (!@#$%^&*)"
+          checked={useSymbols}
+          onChange={(e) => setUseSymbols(e.currentTarget.checked)}
+        />
+        <Checkbox
+          label="Require exclamation mark (!)"
+          checked={requireExclamation}
+          onChange={(e) => setRequireExclamation(e.currentTarget.checked)}
+        />
+      </Stack>
       <div>
-        <Button onClick={handleSave} leftSection={<IconDeviceFloppy size={14} />}>
-          Save Settings
+        <Button onClick={handleSave} leftSection={<IconDeviceFloppy size={16} />}>
+          Save
         </Button>
       </div>
     </Stack>

@@ -4,7 +4,7 @@
 
 1. **Admin (SPA)** — timeline, **Prompt** steps with optional Result key + AI generate (HuggingFace via project-api), **Prepare project** / **Export zip**.
 2. **project-api** — copies `templates/{siteTemplateId}/` to `data/projects/{id}/`, writes Cursor inputs under `.cursor/` (`build-rules.md` only when set in Settings → Cursor build, `bundle.json`, `design-system.md`, `structure-{page}.md`). Prompt step images (`{RESULT_KEY}_IMAGES`) are only for AI generate in admin, not exported. Skill: `.cursor/skills/proai-build/`. Images: `public/assets/img/`.
-3. **Cursor + proaiprompt-mcp** — `pull_project` → workspace; run Skill `proai-build` to build the site (Replicate MCP for images).
+3. **Cursor** — open the prepared project workspace and run Skill `proai-build` to build the site.
 
 ## Production build (single `dist/`)
 
@@ -38,28 +38,6 @@ Run migration in Supabase SQL Editor:
 
 - HuggingFace API key and model
 - Optional `PROJECT_API_SECRET` (same in `.env` as `VITE_PROJECT_API_SECRET`)
-
-## Cursor MCP (`mcp.json`)
-
-```json
-{
-  "mcpServers": {
-    "proaiprompt": {
-      "command": "node",
-      "args": ["E:/Solvy/.draft/soft/proaiprompt/packages/proaiprompt-mcp/dist/index.js"],
-      "env": {
-        "SUPABASE_URL": "https://xxx.supabase.co",
-        "SUPABASE_SERVICE_ROLE_KEY": "xxx",
-        "PROJECT_API_URL": "http://127.0.0.1:3001",
-        "PROJECT_API_SECRET": "",
-        "PROAIPROMPT_ROOT": "E:/Solvy/.draft/soft/proaiprompt"
-      }
-    }
-  }
-}
-```
-
-In Cursor: `pull_project` with `projectId` and `targetPath` (workspace folder), then ask the agent to build using the proai-build skill.
 
 ## Site types
 

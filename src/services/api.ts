@@ -27,6 +27,7 @@ function rowToCountry(r: any): Country {
   return {
     id: r.id,
     name: r.name,
+    countryCode: r.country_code ?? '',
     phoneFormat: r.phone_format ?? '',
     zipFormat: r.zip_format ?? '',
     city: r.city ?? '',
@@ -169,6 +170,7 @@ export const api = {
       .from('countries')
       .insert({
         name: payload.name,
+        country_code: payload.countryCode,
         phone_format: payload.phoneFormat,
         zip_format: payload.zipFormat,
         city: payload.city,
@@ -182,10 +184,11 @@ export const api = {
     const { error } = await supabase
       .from('countries')
       .update({
-        name: patch.name,
-        phone_format: patch.phoneFormat,
-        zip_format: patch.zipFormat,
-        city: patch.city,
+        ...(patch.name !== undefined ? { name: patch.name } : {}),
+        ...(patch.countryCode !== undefined ? { country_code: patch.countryCode } : {}),
+        ...(patch.phoneFormat !== undefined ? { phone_format: patch.phoneFormat } : {}),
+        ...(patch.zipFormat !== undefined ? { zip_format: patch.zipFormat } : {}),
+        ...(patch.city !== undefined ? { city: patch.city } : {}),
       })
       .eq('id', id)
     if (error) throw error

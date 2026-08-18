@@ -308,7 +308,6 @@ function ProjectDetail({
           onKeyDown={(e) => {
             if (e.key === 'Enter' && nameDirty) void onRename(name)
           }}
-          size="md"
           style={{ flex: 1 }}
         />
         <Button onClick={() => nameDirty && void onRename(name)} disabled={!nameDirty}>

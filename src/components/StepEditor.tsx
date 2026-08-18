@@ -132,7 +132,6 @@ export function StepList({ steps, path, prompts, checklists, stepTemplates, onAd
             variant="light"
             leftSection={<IconPlus size={14} />}
             rightSection={<IconChevronDown size={14} />}
-            size="xs"
           >
             Add step
           </Button>
@@ -231,7 +230,6 @@ function StepCard({
             {stepTypeMeta[step.type].label}
           </Badge>
           <BufferedTextInput
-            size="xs"
             value={displayStep.title}
             onCommit={(v) => handlePatch({ title: v })}
             style={{ flex: 1 }}
@@ -241,7 +239,6 @@ function StepCard({
             <ActionIcon
               variant={step.stepTemplateId ? 'filled' : 'subtle'}
               size="sm"
-              color={step.stepTemplateId ? 'violet' : undefined}
               onClick={() => {
                 if (step.stepTemplateId) {
                   handlePatch({ stepTemplateId: undefined })
@@ -315,7 +312,6 @@ function StepCard({
           placeholder="Shown in Process for this step"
           autosize
           minRows={2}
-          size="xs"
           mt="xs"
           value={displayStep.note ?? ''}
           onCommit={(v) => handlePatch({ note: v.trim() || undefined })}
@@ -326,7 +322,6 @@ function StepCard({
           label="Result key (optional)"
           description="If set, a result field is shown on Process and saved as project.data[KEY] for reuse in later steps."
           placeholder="e.g. STEP1_RESULT"
-          size="xs"
           mt="xs"
           value={displayStep.resultKey ?? ''}
           onCommit={(v) => handlePatch({ resultKey: v.trim() || undefined })}
@@ -385,7 +380,6 @@ export function PromptStepConfig({
         value={step.promptId}
         onChange={(v) => onPatch({ promptId: v })}
         clearable
-        size="xs"
         disabled={disabled}
       />
       <Select
@@ -400,7 +394,6 @@ export function PromptStepConfig({
         value={step.aiModelId ?? null}
         onChange={(v) => onPatch({ aiModelId: v })}
         clearable
-        size="xs"
         disabled={disabled || modelOptions.length === 0}
       />
     </Stack>
@@ -425,7 +418,6 @@ export function InstructionStepConfig({
       minRows={3}
       value={step.content}
       onCommit={(v) => onPatch({ content: v })}
-      size="xs"
       disabled={disabled}
     />
   )
@@ -476,7 +468,6 @@ export function DataFormStepConfig({
         <Group key={f.id} gap={6} align="flex-end">
           <BufferedTextInput
             label="Label"
-            size="xs"
             value={f.label}
             onCommit={(v) => updateField(f.id, { label: v })}
             style={{ flex: 1 }}
@@ -484,29 +475,27 @@ export function DataFormStepConfig({
           />
           <BufferedTextInput
             label="Key"
-            size="xs"
             value={f.key}
             onCommit={(v) => updateField(f.id, { key: v })}
-            w={120}
+            w={140}
             disabled={disabled}
           />
           <Select
             label="Type"
-            size="xs"
             data={[
               { value: 'text', label: 'Text' },
               { value: 'textarea', label: 'Textarea' },
               { value: 'password', label: 'Password' },
               { value: 'country', label: 'Country' },
+              { value: 'proxy', label: 'Proxy' },
             ]}
             value={f.type}
             onChange={(v) => v && updateField(f.id, { type: v as DataFormField['type'] })}
-            w={120}
+            w={140}
             disabled={disabled}
           />
           <BufferedTextInput
             label="Hint"
-            size="xs"
             placeholder="Shown in Process"
             description="Supports **KEY** and [[text]]."
             value={f.note ?? ''}
@@ -537,7 +526,7 @@ export function DataFormStepConfig({
           </ActionIcon>}
         </Group>
       ))}
-      {!disabled && <Button variant="subtle" size="xs" leftSection={<IconPlus size={12} />} onClick={addField}>
+      {!disabled && <Button variant="subtle" leftSection={<IconPlus size={12} />} onClick={addField}>
         Add field
       </Button>}
     </Stack>
@@ -563,7 +552,6 @@ export function ChecklistStepConfig({
       value={step.templateId}
       onChange={(v) => onPatch({ templateId: v })}
       clearable
-      size="xs"
       disabled={disabled}
     />
   )
@@ -602,7 +590,6 @@ export function BranchStepConfig({
       <BufferedTextInput
         label="Data key"
         description="Stored in project.data when an option is selected"
-        size="xs"
         value={step.dataKey}
         onCommit={(v) => onPatch({ dataKey: v })}
         w={220}
@@ -636,7 +623,6 @@ export function BranchStepConfig({
           <Group gap={6} wrap="wrap">
             <BufferedTextInput
               label="Option label"
-              size="xs"
               value={active.label}
               onCommit={(v) =>
                 onChange(
@@ -648,7 +634,6 @@ export function BranchStepConfig({
             />
             <BufferedTextInput
               label="Stored value"
-              size="xs"
               value={active.value}
               onCommit={(v) =>
                 onChange(

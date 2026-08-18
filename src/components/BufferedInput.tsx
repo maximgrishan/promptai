@@ -1,7 +1,7 @@
-import { ActionIcon, PasswordInput, TextInput, Textarea } from '@mantine/core'
+import { ActionIcon, CopyButton, Group, PasswordInput, TextInput, Textarea } from '@mantine/core'
 import type { PasswordInputProps, TextInputProps, TextareaProps } from '@mantine/core'
-import { IconRefresh, IconEye, IconEyeOff } from '@tabler/icons-react'
-import { useEffect, useRef, useState } from 'react'
+import { IconRefresh, IconEye, IconEyeOff, IconCopy, IconCheck } from '@tabler/icons-react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { generatePassword } from '../lib/passwordGenerator'
 
 type BufferedTextInputProps = Omit<TextInputProps, 'value' | 'onChange'> & {
@@ -65,6 +65,77 @@ export function BufferedTextarea({
         if (local !== value) onCommit(local)
         onBlur?.(e)
       }}
+    />
+  )
+}
+
+type BufferedGeneratedInputProps = Omit<TextInputProps, 'value' | 'onChange'> & {
+  value: string
+  onCommit: (v: string) => void
+  onGenerate: () => string | null
+  generateLabel?: string
+}
+
+export function BufferedGeneratedInput({
+  value,
+  onCommit,
+  onGenerate,
+  generateLabel = 'Generate',
+  onBlur,
+  onKeyDown,
+  ...rest
+}: BufferedGeneratedInputProps) {
+  const [local, setLocal] = useState(value)
+  useEffect(() => {
+    setLocal(value)
+  }, [value])
+
+  return (
+    <TextInput
+      {...rest}
+      value={local}
+      onChange={(e) => setLocal(e.currentTarget.value)}
+      onBlur={(e) => {
+        if (local !== value) onCommit(local)
+        onBlur?.(e)
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && local !== value) {
+          onCommit(local)
+        }
+        onKeyDown?.(e)
+      }}
+      rightSectionWidth={68}
+      rightSection={
+        <Group gap={0} wrap="nowrap">
+          <CopyButton value={local} timeout={1200}>
+            {({ copied, copy }) => (
+              <ActionIcon
+                variant="subtle"
+                size="sm"
+                title={copied ? 'Copied' : 'Copy'}
+                disabled={!local}
+                onClick={copy}
+              >
+                {copied ? <IconCheck size={14} /> : <IconCopy size={14} />}
+              </ActionIcon>
+            )}
+          </CopyButton>
+          <ActionIcon
+            variant="subtle"
+            size="sm"
+            title={generateLabel}
+            onClick={() => {
+              const next = onGenerate()
+              if (next == null) return
+              setLocal(next)
+              onCommit(next)
+            }}
+          >
+            <IconRefresh size={14} />
+          </ActionIcon>
+        </Group>
+      }
     />
   )
 }
@@ -147,8 +218,11 @@ export function BufferedPasswordInput({
       }
       styles={{
         input: {
+          backgroundColor: 'var(--bg-input)',
+          borderColor: 'var(--border-subtle)',
+          color: 'var(--text-primary)',
           '--input-section-size': '72px',
-        } as any,
+        } as CSSProperties,
       }}
     />
   )

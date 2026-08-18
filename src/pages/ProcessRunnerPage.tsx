@@ -32,6 +32,7 @@ import {
   BufferedPasswordInput,
   BufferedTextInput,
   BufferedTextarea,
+  BufferedGeneratedInput,
   MaskedInput,
 } from '../components/BufferedInput'
 import type {
@@ -56,6 +57,7 @@ import {
   userVisionMessage,
 } from '../lib/projectApi'
 import { notifications } from '@mantine/notifications'
+import { generateProxy, resolveCountryCode } from '../lib/proxyGenerator'
 
 const stepIcon: Record<StepType, any> = {
   prompt: IconSparkles,
@@ -163,7 +165,7 @@ export function ProcessRunnerPage() {
               top: 0,
               bottom: 0,
               width: 60,
-              background: 'linear-gradient(to right, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.3))',
+              background: 'linear-gradient(to right, transparent, var(--bg-base))',
               pointerEvents: 'none',
             }}
           />
@@ -326,8 +328,8 @@ function Runner({
             }
             onMarkDone={(done) => markDone(active.step.id, done)}
             onDataChange={(data) => setProjectData(project.id, data)}
-            onChecklistChange={(items) =>
-              setStepProgress(project.id, active.step.id, { checklistDone: items })
+            onChecklistChange={(items, allDone) =>
+              setStepProgress(project.id, active.step.id, { checklistDone: items, done: allDone })
             }
           />
         ) : (
@@ -399,7 +401,6 @@ function ProjectServerActions({ project }: { project: Project }) {
         </Badge>
         <Button
           type="button"
-          size="xs"
           variant="light"
           loading={loading === 'prepare'}
           onClick={() => void handleCreateSite()}
@@ -412,7 +413,6 @@ function ProjectServerActions({ project }: { project: Project }) {
         >
           <Button
             type="button"
-            size="xs"
             variant="default"
             disabled={!isPrepared}
             loading={loading === 'export'}
@@ -707,7 +707,7 @@ function StepRunner({
   onChoose: (branchId: string, optionId: string) => void
   onMarkDone: (done: boolean) => void
   onDataChange: (data: Record<string, string>) => void
-  onChecklistChange: (items: string[]) => void
+  onChecklistChange: (items: string[], allDone: boolean) => void
 }) {
   const Icon = stepIcon[step.type]
   const done = !!project.progress[step.id]?.done
@@ -965,7 +965,6 @@ function StepResultField({
             <Tooltip label="Generate into result">
               <ActionIcon
                 variant="light"
-                color="violet"
                 loading={generating}
                 aria-label="Generate with AI"
                 onClick={() => void handleAiGenerate()}
@@ -978,7 +977,6 @@ function StepResultField({
             <CopyButton value={value} timeout={1200}>
               {({ copied, copy }) => (
                 <Button
-                  size="xs"
                   variant="light"
                   leftSection={copied ? <IconCheck size={14} /> : <IconCopy size={14} />}
                   onClick={copy}
@@ -1051,7 +1049,6 @@ function PromptStepView({
             variant={done ? 'light' : 'filled'}
             leftSection={<IconCheck size={14} />}
             onClick={() => onMarkDone(!done)}
-            size="xs"
           >
             {done ? 'Mark incomplete' : 'Mark done'}
           </Button>
@@ -1129,13 +1126,14 @@ function DataFormStepView({
 }) {
   const countries = useAppStore((s) => s.countries)
   const passwordGeneratorSettings = useAppStore((s) => s.passwordGeneratorSettings)
+  const proxyGeneratorSettings = useAppStore((s) => s.proxyGeneratorSettings)
   const commit = (key: string, value: string) => {
     if ((project.data[key] ?? '') === value) return
     onDataChange({ ...project.data, [key]: value })
   }
 
   return (
-    <Stack>
+    <Stack gap={10}>
       {step.fields.length === 0 && (
         <Text c="dimmed" size="sm">
           This data form has no fields.
@@ -1189,7 +1187,33 @@ function DataFormStepView({
                     [`${f.key}_PHONE`]: c.phoneFormat,
                     [`${f.key}_ZIP`]: c.zipFormat,
                     [`${f.key}_CITY`]: c.city,
+                    [`${f.key}_CODE`]: c.countryCode,
                   })
+                }}
+              />
+              {f.note && <InstructionNote text={f.note} data={project.data} />}
+            </Stack>
+          )
+        }
+        if (f.type === 'proxy') {
+          return (
+            <Stack key={f.id} gap={4}>
+              <BufferedGeneratedInput
+                label={f.label}
+                placeholder={f.placeholder}
+                value={value}
+                onCommit={(v) => commit(f.key, v)}
+                generateLabel="Generate proxy"
+                onGenerate={() => {
+                  const code = resolveCountryCode(project.data, countries)
+                  if (!code) {
+                    notifications.show({
+                      color: 'red',
+                      message: 'Select a country first',
+                    })
+                    return null
+                  }
+                  return generateProxy(proxyGeneratorSettings, code)
                 }}
               />
               {f.note && <InstructionNote text={f.note} data={project.data} />}
@@ -1230,7 +1254,7 @@ function ChecklistStepView({
 }: {
   step: ChecklistStep
   project: Project
-  onChecklistChange: (items: string[]) => void
+  onChecklistChange: (items: string[], allDone: boolean) => void
   onMarkDone: (d: boolean) => void
   done: boolean
 }) {
@@ -1244,9 +1268,7 @@ function ChecklistStepView({
     const next = checked.includes(item)
       ? checked.filter((i) => i !== item)
       : [...checked, item]
-    onChecklistChange(next)
-    if (next.length === tpl.items.length && !done) onMarkDone(true)
-    if (next.length < tpl.items.length && done) onMarkDone(false)
+    onChecklistChange(next, next.length === tpl.items.length)
   }
 
   return (
@@ -1265,7 +1287,14 @@ function ChecklistStepView({
         <Button
           variant={done ? 'light' : 'filled'}
           leftSection={<IconCheck size={14} />}
-          onClick={() => onMarkDone(!done)}
+          onClick={() => {
+            if (done) {
+              onMarkDone(false)
+              return
+            }
+            onChecklistChange(tpl.items, true)
+            onMarkDone(true)
+          }}
         >
           {done ? 'Mark incomplete' : 'Mark all done'}
         </Button>
@@ -1312,7 +1341,7 @@ function BranchStepView({
               <Group justify="space-between">
                 <Text fw={500}>{o.label}</Text>
                 {selected && (
-                  <Badge color="violet" variant="light">
+                  <Badge variant="light">
                     Selected
                   </Badge>
                 )}

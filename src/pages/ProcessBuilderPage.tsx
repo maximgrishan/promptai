@@ -299,7 +299,6 @@ function ProcessDetail({
           onKeyDown={(e) => {
             if (e.key === 'Enter') void handleSave()
           }}
-          size="md"
           style={{ flex: 1 }}
         />
         <Button onClick={handleSave} disabled={!dirty}>
@@ -318,6 +317,7 @@ function ProcessDetail({
         <ActionIcon
           color="red"
           variant="light"
+          size="lg"
           onClick={async () => {
             if (confirm(`Delete process "${selected.name}"?`)) {
               await removeProcess(selected.id)
@@ -412,14 +412,12 @@ function BranchOptionsEditor({
           <Group gap={6} wrap="wrap">
             <TextInput
               label="Option label"
-              size="xs"
               value={activeOpt.label}
               onChange={(e) => updateOption(activeOpt.id, { label: e.currentTarget.value })}
               style={{ flex: 1 }}
             />
             <TextInput
               label="Stored value"
-              size="xs"
               value={activeOpt.value}
               onChange={(e) => updateOption(activeOpt.id, { value: e.currentTarget.value })}
               style={{ flex: 1 }}
@@ -439,7 +437,7 @@ function BranchOptionsEditor({
           <Text size="xs" c="dimmed">
             Sub-steps for option "{activeOpt.label}":
           </Text>
-          <div style={{ paddingLeft: 12, borderLeft: '2px solid var(--mantine-color-gray-3)' }}>
+          <div style={{ paddingLeft: 12, borderLeft: '2px solid var(--border-subtle)' }}>
             <StepList
               steps={activeOpt.steps ?? []}
               path={[]}
@@ -525,15 +523,14 @@ function StepTemplateDetail({
           onKeyDown={(e) => {
             if (e.key === 'Enter') void handleSave()
           }}
-          size="md"
           style={{ flex: 1 }}
           placeholder="Template name"
         />
         <Button onClick={handleSave} disabled={!dirty}>
           Save
         </Button>
-        <ActionIcon color="red" variant="light" onClick={handleDelete}>
-          <IconTrash size={16} />
+        <ActionIcon color="red" variant="light" size="lg" onClick={handleDelete}>
+          <IconTrash size={18} />
         </ActionIcon>
       </Group>
 
@@ -552,7 +549,6 @@ function StepTemplateDetail({
 
           <BufferedTextInput
             label="Title"
-            size="xs"
             value={step.title}
             onCommit={(v) => handleStepPatch({ title: v })}
           />
@@ -574,7 +570,6 @@ function StepTemplateDetail({
               <BufferedTextInput
                 label="Data key"
                 description="Stored in project.data when an option is selected"
-                size="xs"
                 value={(step as any).dataKey ?? ''}
                 onCommit={(v) => handleStepPatch({ dataKey: v })}
               />
@@ -593,7 +588,6 @@ function StepTemplateDetail({
             placeholder="Shown in Process for this step"
             autosize
             minRows={2}
-            size="xs"
             value={step.note ?? ''}
             onCommit={(v) => handleStepPatch({ note: v.trim() || undefined })}
           />
@@ -602,7 +596,6 @@ function StepTemplateDetail({
             label="Result key (optional)"
             description="If set, a result field is shown on Process and saved as project.data[KEY] for reuse in later steps."
             placeholder="e.g. STEP1_RESULT"
-            size="xs"
             value={step.resultKey ?? ''}
             onCommit={(v) => handleStepPatch({ resultKey: v.trim() || undefined })}
           />

@@ -48,7 +48,6 @@ export function normalizeAiConfig(raw: unknown): AiConfig {
     huggingfaceModels,
     replicateModelHint: String(v.replicateModelHint ?? '').trim() || DEFAULT_REPLICATE_MODEL,
     projectApiPublicUrl: String(v.projectApiPublicUrl ?? '').trim(),
-    mcpApiKey: String(v.mcpApiKey ?? '').trim(),
   }
 }
 

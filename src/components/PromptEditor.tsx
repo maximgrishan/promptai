@@ -102,7 +102,6 @@ export function PromptEditor({
           onChange={(e) => setTitle(e.currentTarget.value)}
           placeholder="Prompt title"
           style={{ flex: 1 }}
-          size="md"
         />
         <Select
           placeholder="Site type"
@@ -115,7 +114,7 @@ export function PromptEditor({
           w={200}
         />
         <Button onClick={handleSave}>Save</Button>
-        <ActionIcon color="red" variant="light" onClick={onDelete}>
+        <ActionIcon color="red" variant="light" size="lg" onClick={onDelete}>
           <IconTrash size={16} />
         </ActionIcon>
       </Group>

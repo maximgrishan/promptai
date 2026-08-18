@@ -24,7 +24,6 @@ export interface AiConfig {
   huggingfaceModels: HuggingFaceModel[]
   replicateModelHint: string
   projectApiPublicUrl: string
-  mcpApiKey: string
 }
 
 export const defaultAiConfig = (): AiConfig => ({
@@ -32,12 +31,12 @@ export const defaultAiConfig = (): AiConfig => ({
   huggingfaceModels: [],
   replicateModelHint: '',
   projectApiPublicUrl: '',
-  mcpApiKey: '',
 })
 
 export interface Country {
   id: string
   name: string
+  countryCode: string
   phoneFormat: string
   zipFormat: string
   city: string
@@ -83,7 +82,7 @@ export interface DataFormField {
   id: string
   label: string
   key: string
-  type: 'text' | 'textarea' | 'password' | 'country'
+  type: 'text' | 'textarea' | 'password' | 'country' | 'proxy'
   placeholder?: string
   note?: string
 }
@@ -172,3 +171,39 @@ export interface Project {
   createdAt?: string
   updatedAt?: string
 }
+
+export interface CharGeneratorSettings {
+  length: number
+  useUppercase: boolean
+  useLowercase: boolean
+  useNumbers: boolean
+  useSymbols: boolean
+  requireExclamation: boolean
+}
+
+export type PasswordGeneratorSettings = CharGeneratorSettings
+
+export interface ProxyGeneratorSettings extends CharGeneratorSettings {
+  template: string
+}
+
+export const defaultPasswordGeneratorSettings = (): PasswordGeneratorSettings => ({
+  length: 16,
+  useUppercase: true,
+  useLowercase: true,
+  useNumbers: true,
+  useSymbols: true,
+  requireExclamation: false,
+})
+
+export const defaultProxyGeneratorSettings = (): ProxyGeneratorSettings => ({
+  template:
+    'geo.iproyal.com:11203:USER:PASS_country-{COUNTRY}_session-{SESSION}_lifetime-10m',
+  length: 8,
+  useUppercase: true,
+  useLowercase: true,
+  useNumbers: true,
+  useSymbols: false,
+  requireExclamation: false,
+})
+

@@ -3,12 +3,14 @@ import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
 import {
   IconFolders,
   IconLayoutKanban,
-  IconPlugConnected,
+  IconMoon,
   IconRoute,
   IconSettings,
   IconSparkles,
+  IconSun,
 } from '@tabler/icons-react'
 import { useAppStore } from './store/useAppStore'
+import { useAppColorScheme } from './AppThemeProvider'
 import shell from './AppShell.module.css'
 import { ProjectsPage } from './pages/ProjectsPage'
 import { PromptsPage } from './pages/PromptsPage'
@@ -97,8 +99,7 @@ function App() {
 
         <div className={shell.spacer} />
         <div className={shell.userBlock}>
-          <IconPlugConnected size={16} />
-          <span>Connected to Supabase</span>
+          <ThemeToggle />
         </div>
       </aside>
 
@@ -120,6 +121,17 @@ function App() {
         </div>
       </div>
     </div>
+  )
+}
+
+function ThemeToggle() {
+  const { scheme, toggle } = useAppColorScheme()
+  const dark = scheme === 'dark'
+  return (
+    <button type="button" className={shell.themeToggle} onClick={toggle}>
+      <span>{dark ? 'Light theme' : 'Dark theme'}</span>
+      {dark ? <IconSun size={16} stroke={1.6} /> : <IconMoon size={16} stroke={1.6} />}
+    </button>
   )
 }
 
