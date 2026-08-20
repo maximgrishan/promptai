@@ -25,6 +25,7 @@ import {
   IconAlignLeft,
   IconTrash,
   IconBookmark,
+  IconPackage,
 } from '@tabler/icons-react'
 import { useState } from 'react'
 import type {
@@ -70,6 +71,7 @@ const stepTypeMeta: Record<StepType, { label: string; icon: any }> = {
   data_form: { label: 'Data form', icon: IconForms },
   checklist: { label: 'Checklist', icon: IconClipboardCheck },
   branch: { label: 'Branch (choice)', icon: IconStack2 },
+  export: { label: 'Export', icon: IconPackage },
 }
 
 export function StepEditor({ steps, prompts, checklists, stepTemplates, onAddStepTemplate, onRemoveStepTemplate, onChange }: Props) {
@@ -136,7 +138,7 @@ export function StepList({ steps, path, prompts, checklists, stepTemplates, onAd
             Add step
           </Button>
         </Menu.Target>
-        <Menu.Dropdown>
+        <Menu.Dropdown mah={360} style={{ overflowY: 'auto' }}>
           {(Object.keys(stepTypeMeta) as StepType[]).map((t) => {
             const Icon = stepTypeMeta[t].icon
             return (

@@ -3,6 +3,7 @@ import type {
   BranchStep,
   ChecklistStep,
   DataFormStep,
+  ExportStep,
   InstructionStep,
   ProcessStep,
   PromptStep,
@@ -24,6 +25,8 @@ export function newStep(type: StepType): ProcessStep {
       return { id, type, title: 'Fill data', fields: [] } satisfies DataFormStep
     case 'checklist':
       return { id, type, title: 'Checklist', templateId: null } satisfies ChecklistStep
+    case 'export':
+      return { id, type, title: 'Export' } satisfies ExportStep
     case 'branch':
       return {
         id,

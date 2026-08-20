@@ -460,6 +460,11 @@ export const api = {
     const { error } = await supabase.from('projects').delete().eq('id', id)
     if (error) throw error
   },
+  async deleteProjects(ids: string[]): Promise<void> {
+    if (ids.length === 0) return
+    const { error } = await supabase.from('projects').delete().in('id', ids)
+    if (error) throw error
+  },
 
   // ---------- app settings ----------
   async getAppSettings(): Promise<any> {

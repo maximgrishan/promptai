@@ -36,6 +36,7 @@
   --danger: #dc2626;
   --brand-from: #495057;
   --brand-to: #343a40;
+  --tab-progress-fill: rgba(47, 158, 68, 0.42);
 }
 
 :root[data-mantine-color-scheme='light'] {
@@ -69,6 +70,7 @@
   --danger: #f87171;
   --brand-from: #7a52ff;
   --brand-to: #4624af;
+  --tab-progress-fill: rgba(74, 222, 128, 0.55);
 
   --mantine-color-body: #0c0d14;
   --mantine-color-text: #ced4da;
@@ -280,6 +282,20 @@ button {
   --button-fz: 13px;
   --button-height-sm: 36px;
   --button-height-md: 40px;
+  --button-bd: 1px solid var(--border-subtle);
+  box-sizing: border-box;
+}
+
+.mantine-Button-root[data-variant='filled'] {
+  --button-bd: 1px solid var(--button-bg);
+}
+
+.mantine-Button-root[data-variant='subtle'] {
+  --button-bd: 1px solid transparent;
+}
+
+.mantine-ActionIcon-root[data-size='lg'] {
+  --ai-size: 36px;
 }
 
 .mantine-Button-label {
@@ -288,4 +304,41 @@ button {
 
 .mantine-Checkbox-label {
   font-size: 13px;
+}
+
+.mantine-Modal-content {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+}
+
+:root[data-mantine-color-scheme='dark'] .mantine-Modal-content {
+  background: var(--bg-hover);
+}
+
+.mantine-Modal-header {
+  background: transparent;
+  border-bottom-color: var(--border-subtle);
+}
+
+.mantine-Modal-title {
+  color: var(--text-primary);
+}
+
+.mantine-Modal-close {
+  color: var(--text-secondary);
+}
+
+.mantine-Modal-close:hover {
+  background: var(--bg-input);
+  color: var(--text-primary);
+}
+
+:root[data-mantine-color-scheme='dark'] .mantine-Modal-content .mantine-Button-root[data-variant='default'] {
+  background: var(--bg-input);
+  border-color: var(--border-subtle);
+  color: var(--text-primary);
+}
+
+:root[data-mantine-color-scheme='dark'] .mantine-Modal-content .mantine-Button-root[data-variant='default']:hover {
+  background: var(--bg-card);
 }

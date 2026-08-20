@@ -120,6 +120,7 @@ interface AppState {
     entry: ProjectProgressEntry,
   ) => Promise<void>
   removeProject: (id: string) => Promise<void>
+  removeProjects: (ids: string[]) => Promise<void>
 
   // password generator settings
   updatePasswordGeneratorSettings: (patch: Partial<PasswordGeneratorSettings>) => Promise<void>
@@ -388,6 +389,12 @@ export const useAppStore = create<AppState>((set, get) => ({
   async removeProject(id) {
     await withNotify(() => api.deleteProject(id), 'Project deleted')
     set({ projects: get().projects.filter((p) => p.id !== id) })
+  },
+  async removeProjects(ids) {
+    if (ids.length === 0) return
+    await withNotify(() => api.deleteProjects(ids), `${ids.length} projects deleted`)
+    const gone = new Set(ids)
+    set({ projects: get().projects.filter((p) => !gone.has(p.id)) })
   },
 
   // ---- password generator settings ----

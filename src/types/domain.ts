@@ -77,6 +77,7 @@ export type StepType =
   | 'data_form'
   | 'checklist'
   | 'branch'
+  | 'export'
 
 export interface DataFormField {
   id: string
@@ -131,12 +132,17 @@ export interface BranchStep extends BaseStep {
   options: BranchOption[]
 }
 
+export interface ExportStep extends BaseStep {
+  type: 'export'
+}
+
 export type ProcessStep =
   | PromptStep
   | InstructionStep
   | DataFormStep
   | ChecklistStep
   | BranchStep
+  | ExportStep
 
 export interface StepTemplate {
   id: string

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
   ActionIcon,
@@ -21,10 +21,11 @@ import {
   IconClipboardCheck,
   IconCopy,
   IconForms,
-  IconPlayerPlay,
+  IconLink,
   IconSparkles,
   IconStack2,
   IconAlignLeft,
+  IconPackage,
 } from '@tabler/icons-react'
 import { useAppStore } from '../store/useAppStore'
 import layout from '../components/PageLayout.module.css'
@@ -65,6 +66,77 @@ const stepIcon: Record<StepType, any> = {
   data_form: IconForms,
   checklist: IconClipboardCheck,
   branch: IconStack2,
+  export: IconPackage,
+}
+
+function projectChoices(progress: Project['progress']) {
+  const map: Record<string, string> = {}
+  for (const [stepId, entry] of Object.entries(progress)) {
+    if (entry.branchChoice) map[stepId] = entry.branchChoice
+  }
+  return map
+}
+
+function projectProgressPct(
+  project: Project,
+  processes: { id: string; steps: ProcessStep[] }[],
+) {
+  const template = processes.find((p) => p.id === project.processTemplateId)
+  if (!template) return 0
+  const flat = flattenSteps(template.steps, projectChoices(project.progress))
+  if (flat.length === 0) return 0
+  const done = flat.filter((f) => project.progress[f.step.id]?.done).length
+  return Math.round((done / flat.length) * 100)
+}
+
+function TabTypeBadge({
+  label,
+  pct,
+  hidden,
+}: {
+  label: string
+  pct: number
+  hidden: boolean
+}) {
+  if (pct >= 100) {
+    return (
+      <Badge
+        size="xs"
+        variant="filled"
+        color="green"
+        style={{ visibility: hidden ? 'hidden' : 'visible', pointerEvents: 'none' }}
+      >
+        {label}
+      </Badge>
+    )
+  }
+
+  return (
+    <Badge
+      size="xs"
+      variant="light"
+      style={{
+        visibility: hidden ? 'hidden' : 'visible',
+        position: 'relative',
+        overflow: 'hidden',
+        pointerEvents: 'none',
+        cursor: 'pointer',
+      }}
+    >
+      <span
+        aria-hidden
+        style={{
+          position: 'absolute',
+          left: 0,
+          top: 0,
+          bottom: 0,
+          width: `${pct}%`,
+          background: 'var(--tab-progress-fill)',
+        }}
+      />
+      <span style={{ position: 'relative' }}>{label}</span>
+    </Badge>
+  )
 }
 
 export function ProcessRunnerPage() {
@@ -79,12 +151,33 @@ export function ProcessRunnerPage() {
     [projects],
   )
   const project = projects.find((p) => p.id === projectId) ?? null
+  const tabsScrollRef = useRef<HTMLDivElement>(null)
+  const [tabFade, setTabFade] = useState({ left: false, right: false })
+
+  const updateTabFade = () => {
+    const el = tabsScrollRef.current
+    if (!el) return
+    const { scrollLeft, scrollWidth, clientWidth } = el
+    setTabFade({
+      left: scrollLeft > 2,
+      right: scrollLeft + clientWidth < scrollWidth - 2,
+    })
+  }
 
   useEffect(() => {
     if (!projectId && activeProjects.length > 0) {
       navigate(`/process/${activeProjects[0].id}`, { replace: true })
     }
   }, [projectId, activeProjects, navigate])
+
+  useEffect(() => {
+    const el = tabsScrollRef.current
+    if (!el) return
+    updateTabFade()
+    const ro = new ResizeObserver(updateTabFade)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [activeProjects.length])
 
   return (
     <>
@@ -95,7 +188,7 @@ export function ProcessRunnerPage() {
         </div>
       </div>
 
-      <Group align="flex-end" gap="md" mb="md" wrap="nowrap">
+      <Group align="center" gap="md" mb="md" wrap="nowrap" style={{ minHeight: 56 }}>
         <div
           style={{
             position: 'relative',
@@ -105,6 +198,8 @@ export function ProcessRunnerPage() {
           }}
         >
           <div
+            ref={tabsScrollRef}
+            onScroll={updateTabFade}
             style={{
               overflowX: 'auto',
               overflowY: 'hidden',
@@ -127,7 +222,14 @@ export function ProcessRunnerPage() {
             .tabs-no-wrap [role="tab"] {
               white-space: nowrap;
               flex-shrink: 0;
+              height: 56px;
+              overflow: hidden;
               border-bottom: 2px solid transparent;
+            }
+            .tabs-no-wrap [role="tab"]:focus,
+            .tabs-no-wrap [role="tab"]:focus-visible {
+              outline: none !important;
+              box-shadow: none !important;
             }
             .tabs-no-wrap [role="tab"][data-active="true"] {
               border-bottom: 2px solid var(--accent) !important;
@@ -142,15 +244,16 @@ export function ProcessRunnerPage() {
               <Tabs.List style={{ flexWrap: 'nowrap' }}>
                 {activeProjects.map((p) => {
                   const siteType = siteTypes.find((s) => s.id === p.siteTypeId)
+                  const pct = projectProgressPct(p, processes)
                   return (
                     <Tabs.Tab key={p.id} value={p.id}>
                       <Stack gap={4} align="flex-start">
                         <span>{p.name}</span>
-                        {siteType && (
-                          <Badge size="xs" variant="light">
-                            {siteType.name}
-                          </Badge>
-                        )}
+                        <TabTypeBadge
+                          label={siteType?.name ?? '—'}
+                          pct={pct}
+                          hidden={!siteType}
+                        />
                       </Stack>
                     </Tabs.Tab>
                   )
@@ -158,19 +261,33 @@ export function ProcessRunnerPage() {
               </Tabs.List>
             </Tabs>
           </div>
-          <div
-            style={{
-              position: 'absolute',
-              right: 0,
-              top: 0,
-              bottom: 0,
-              width: 60,
-              background: 'linear-gradient(to right, transparent, var(--bg-base))',
-              pointerEvents: 'none',
-            }}
-          />
+          {tabFade.left && (
+            <div
+              style={{
+                position: 'absolute',
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: 60,
+                background: 'linear-gradient(to left, transparent, var(--bg-base))',
+                pointerEvents: 'none',
+              }}
+            />
+          )}
+          {tabFade.right && (
+            <div
+              style={{
+                position: 'absolute',
+                right: 0,
+                top: 0,
+                bottom: 0,
+                width: 60,
+                background: 'linear-gradient(to right, transparent, var(--bg-base))',
+                pointerEvents: 'none',
+              }}
+            />
+          )}
         </div>
-        {project ? <ProjectServerActions project={project} /> : null}
       </Group>
 
       {!project ? (
@@ -216,13 +333,7 @@ function Runner({
 
   const template = processes.find((p) => p.id === project.processTemplateId) ?? null
 
-  const choices = useMemo(() => {
-    const map: Record<string, string> = {}
-    for (const [stepId, entry] of Object.entries(project.progress)) {
-      if (entry.branchChoice) map[stepId] = entry.branchChoice
-    }
-    return map
-  }, [project.progress])
+  const choices = useMemo(() => projectChoices(project.progress), [project.progress])
 
   const flat = useMemo(
     () => (template ? flattenSteps(template.steps, choices) : []),
@@ -347,35 +458,28 @@ function Runner({
   )
 }
 
-function ProjectServerActions({ project }: { project: Project }) {
-  const setProjectData = useAppStore((s) => s.setProjectData)
-  const [loading, setLoading] = useState<'prepare' | 'export' | null>(null)
-  const isPrepared = project.data.PREPARE_STATUS === 'prepared'
+function ExportStepView({
+  project,
+  onMarkDone,
+  onDataChange,
+  done,
+}: {
+  project: Project
+  onMarkDone: (d: boolean) => void
+  onDataChange: (data: Record<string, string>) => void
+  done: boolean
+}) {
+  const [loading, setLoading] = useState(false)
 
-  const handleCreateSite = async () => {
-    setLoading('prepare')
+  const handleExport = async () => {
+    setLoading(true)
     try {
       await prepareProject(project.id, true)
-      await setProjectData(project.id, {
+      onDataChange({
         ...project.data,
         PREPARE_STATUS: 'prepared',
         PREPARED_AT: new Date().toISOString(),
       })
-      notifications.show({ color: 'green', message: 'Site workspace created on server' })
-    } catch (e: unknown) {
-      notifications.show({
-        color: 'red',
-        message: e instanceof Error ? e.message : 'Create site failed',
-      })
-    } finally {
-      setLoading(null)
-    }
-  }
-
-  const handleExportZip = async () => {
-    if (!isPrepared) return
-    setLoading('export')
-    try {
       const base =
         project.data.DOMAIN?.trim() ||
         project.data.PROJECT_NAME?.trim() ||
@@ -383,52 +487,39 @@ function ProjectServerActions({ project }: { project: Project }) {
         'project'
       const safe = base.replace(/[^\w.-]+/g, '_')
       await downloadProjectArchive(project.id, `${safe}.zip`)
+      if (!done) onMarkDone(true)
     } catch (e: unknown) {
       notifications.show({
         color: 'red',
         message: e instanceof Error ? e.message : 'Export failed',
       })
     } finally {
-      setLoading(null)
+      setLoading(false)
     }
   }
 
   return (
-    <Stack gap={6} align="flex-end" style={{ flexShrink: 0 }}>
-      <Group gap={6}>
-        <Badge variant="light" color={isPrepared ? 'green' : 'gray'} size="sm">
-          {isPrepared ? 'Ready' : 'Not created'}
-        </Badge>
+    <Stack>
+      <Text size="sm" c="dimmed">
+        Creates the site workspace on the server and downloads the zip.
+      </Text>
+      <Group>
         <Button
-          type="button"
-          variant="light"
-          loading={loading === 'prepare'}
-          onClick={() => void handleCreateSite()}
+          variant="filled"
+          loading={loading}
+          leftSection={<IconPackage size={14} />}
+          onClick={() => void handleExport()}
         >
-          Create zip
+          Export
         </Button>
-        <Tooltip
-          label={isPrepared ? 'Download project zip' : 'Run Create zip first'}
-          disabled={isPrepared}
+        <Button
+          variant={done ? 'light' : 'default'}
+          size="sm"
+          onClick={() => onMarkDone(!done)}
         >
-          <Button
-            type="button"
-            variant="default"
-            disabled={!isPrepared}
-            loading={loading === 'export'}
-            onClick={() => void handleExportZip()}
-          >
-            Export zip
-          </Button>
-        </Tooltip>
+          {done ? 'Mark incomplete' : 'Mark done'}
+        </Button>
       </Group>
-      <CopyButton value={project.id} timeout={1500}>
-        {({ copied, copy }) => (
-          <Text size="xs" c="dimmed" style={{ cursor: 'pointer' }} onClick={copy}>
-            {copied ? 'Copied id' : 'Copy project id'}
-          </Text>
-        )}
-      </CopyButton>
     </Stack>
   )
 }
@@ -684,7 +775,7 @@ function ProcessTemplateAssign({
         w={300}
       />
       <Button
-        leftSection={<IconPlayerPlay size={16} />}
+        leftSection={<IconLink size={16} />}
         disabled={!selected}
         onClick={() => selected && onAssign(selected)}
       >
@@ -762,6 +853,14 @@ function StepRunner({
             onDataChange({ ...project.data, [step.dataKey]: value })
             onChoose(step.id, optionId)
           }}
+        />
+      )}
+      {step.type === 'export' && (
+        <ExportStepView
+          project={project}
+          onMarkDone={onMarkDone}
+          onDataChange={onDataChange}
+          done={done}
         />
       )}
 
@@ -869,7 +968,7 @@ function InstructionText({
                     maxWidth: '100%',
                     margin: '0 3px',
                     padding: '2px 8px',
-                    border: '1px solid var(--accent)',
+                    border: 'none',
                     borderRadius: 999,
                     background: 'var(--accent-soft)',
                     color: 'var(--text-primary)',
@@ -965,6 +1064,7 @@ function StepResultField({
             <Tooltip label="Generate into result">
               <ActionIcon
                 variant="light"
+                size="lg"
                 loading={generating}
                 aria-label="Generate with AI"
                 onClick={() => void handleAiGenerate()}
@@ -1039,7 +1139,7 @@ function PromptStepView({
           <CopyButton value={renderedText} timeout={1500}>
             {({ copied, copy }) => (
               <Tooltip label={copied ? 'Copied' : 'Copy as plain text'}>
-                <ActionIcon variant="light" onClick={copy}>
+                <ActionIcon variant="light" size="lg" onClick={copy}>
                   {copied ? <IconCheck size={16} /> : <IconCopy size={16} />}
                 </ActionIcon>
               </Tooltip>

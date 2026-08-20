@@ -4,6 +4,7 @@ import {
   ActionIcon,
   Badge,
   Button,
+  Checkbox,
   CopyButton,
   Group,
   Modal,
@@ -39,15 +40,49 @@ export function ProjectsPage() {
   const updateProject = useAppStore((s) => s.updateProject)
   const setProjectData = useAppStore((s) => s.setProjectData)
   const removeProject = useAppStore((s) => s.removeProject)
+  const removeProjects = useAppStore((s) => s.removeProjects)
 
   const [filter, setFilter] = useState<ProjectStatus>('active')
   const [createOpen, setCreateOpen] = useState(false)
+  const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set())
 
   const selected = projects.find((p) => p.id === projectId) ?? null
   const filtered = useMemo(
     () => projects.filter((p) => p.status === filter),
     [projects, filter],
   )
+  const sectionLabel = STATUSES.find((s) => s.value === filter)?.label ?? filter
+
+  const toggleChecked = (id: string, checked: boolean) => {
+    setCheckedIds((prev) => {
+      const next = new Set(prev)
+      if (checked) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  }
+
+  const afterDelete = (deletedIds: string[]) => {
+    setCheckedIds((prev) => {
+      const next = new Set(prev)
+      deletedIds.forEach((id) => next.delete(id))
+      return next
+    })
+    if (projectId && deletedIds.includes(projectId)) {
+      navigate('/projects')
+    }
+  }
+
+  const deleteProjects = async (ids: string[], message: string) => {
+    if (ids.length === 0) return
+    if (!confirm(message)) return
+    try {
+      await removeProjects(ids)
+      afterDelete(ids)
+    } catch (e: any) {
+      notifications.show({ color: 'red', message: e?.message ?? 'Delete failed' })
+    }
+  }
 
   return (
     <>
@@ -67,7 +102,13 @@ export function ProjectsPage() {
 
       <div className={layout.split}>
         <div className={layout.panel}>
-          <Tabs value={filter} onChange={(v) => setFilter((v as ProjectStatus) ?? 'active')}>
+          <Tabs
+            value={filter}
+            onChange={(v) => {
+              setFilter((v as ProjectStatus) ?? 'active')
+              setCheckedIds(new Set())
+            }}
+          >
             <Tabs.List>
               {STATUSES.map((s) => (
                 <Tabs.Tab key={s.value} value={s.value}>
@@ -76,6 +117,38 @@ export function ProjectsPage() {
               ))}
             </Tabs.List>
           </Tabs>
+          {filtered.length > 0 && (
+            <Group gap={6} mt={10} wrap="nowrap">
+              <Button
+                variant="light"
+                color="red"
+                size="xs"
+                leftSection={<IconTrash size={12} />}
+                disabled={checkedIds.size === 0}
+                onClick={() =>
+                  void deleteProjects(
+                    filtered.filter((p) => checkedIds.has(p.id)).map((p) => p.id),
+                    `Delete ${checkedIds.size} selected project(s)?`,
+                  )
+                }
+              >
+                Delete selected
+              </Button>
+              <Button
+                variant="subtle"
+                color="red"
+                size="xs"
+                onClick={() =>
+                  void deleteProjects(
+                    filtered.map((p) => p.id),
+                    `Delete all ${filtered.length} project(s) in ${sectionLabel}?`,
+                  )
+                }
+              >
+                Delete all
+              </Button>
+            </Group>
+          )}
           <div className={layout.panelScroll} style={{ marginTop: 12 }}>
             <Stack gap={4}>
               {filtered.length === 0 && (
@@ -86,21 +159,45 @@ export function ProjectsPage() {
               {filtered.map((p) => {
                 const st = siteTypes.find((s) => s.id === p.siteTypeId)
                 return (
-                  <button
+                  <div
                     key={p.id}
-                    type="button"
                     className={`${layout.itemRow} ${
                       selected?.id === p.id ? layout.itemRowActive : ''
                     }`}
-                    onClick={() => navigate(`/projects/${p.id}`)}
                   >
-                    <div className={layout.itemMain}>
-                      <div className={layout.itemTitle}>{p.name}</div>
-                      <div className={layout.itemMeta}>
-                        {st?.name ?? 'No type'} · {p.data?.['DOMAIN'] || 'no domain'}
+                    <Checkbox
+                      size="xs"
+                      checked={checkedIds.has(p.id)}
+                      onChange={(e) => toggleChecked(p.id, e.currentTarget.checked)}
+                      onClick={(e) => e.stopPropagation()}
+                      styles={{
+                        root: { cursor: 'pointer' },
+                        input: { cursor: 'pointer' },
+                        inner: { cursor: 'pointer' },
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/projects/${p.id}`)}
+                      style={{
+                        flex: 1,
+                        minWidth: 0,
+                        background: 'none',
+                        border: 'none',
+                        padding: 0,
+                        textAlign: 'left',
+                        cursor: 'pointer',
+                        color: 'inherit',
+                      }}
+                    >
+                      <div className={layout.itemMain}>
+                        <div className={layout.itemTitle}>{p.name}</div>
+                        <div className={layout.itemMeta}>
+                          {st?.name ?? 'No type'} · {p.data?.['DOMAIN'] || 'no domain'}
+                        </div>
                       </div>
-                    </div>
-                  </button>
+                    </button>
+                  </div>
                 )
               })}
             </Stack>
@@ -114,7 +211,10 @@ export function ProjectsPage() {
               project={selected}
               siteTypes={siteTypes}
               processes={processes}
-              onRename={(name) => updateProject(selected.id, { name })}
+              onRename={(name) => {
+                void updateProject(selected.id, { name })
+                void setProjectData(selected.id, { ...selected.data, PROJECT_NAME: name })
+              }}
               onChangeStatus={(status) => updateProject(selected.id, { status })}
               onChangeProcess={(processTemplateId) =>
                 updateProject(selected.id, { processTemplateId })
@@ -322,7 +422,7 @@ function ProjectDetail({
         <Button leftSection={<IconRoute size={16} />} onClick={onOpenProcess}>
           Open process
         </Button>
-        <ActionIcon color="red" variant="light" onClick={onDelete}>
+        <ActionIcon color="red" variant="light" size="lg" onClick={onDelete}>
           <IconTrash size={16} />
         </ActionIcon>
       </Group>

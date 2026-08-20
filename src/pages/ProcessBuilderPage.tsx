@@ -206,7 +206,7 @@ export function ProcessBuilderPage() {
             Select a step type to create a new template:
           </Text>
           <Stack gap={6}>
-            {(['prompt', 'instruction', 'data_form', 'checklist', 'branch'] as const).map((type) => (
+            {(['prompt', 'instruction', 'data_form', 'checklist', 'branch', 'export'] as const).map((type) => (
               <Button
                 key={type}
                 variant="light"
@@ -219,6 +219,7 @@ export function ProcessBuilderPage() {
                     ...(type === 'instruction' && { content: '' }),
                     ...(type === 'data_form' && { fields: [] }),
                     ...(type === 'checklist' && { templateId: null }),
+                    ...(type === 'export' && {}),
                     ...(type === 'branch' && {
                       dataKey: '',
                       options: [
