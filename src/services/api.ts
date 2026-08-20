@@ -11,6 +11,7 @@ import type {
   Prompt,
   PromptCustomPlaceholder,
   SiteType,
+  StepTemplate,
 } from '../types/domain'
 
 function rowToSiteType(r: any): SiteType {
@@ -18,6 +19,7 @@ function rowToSiteType(r: any): SiteType {
     id: r.id,
     name: r.name,
     recordsTemplate: r.records_template ?? '',
+    siteTemplateId: r.site_template_id ?? 'webcopy',
     createdAt: r.created_at,
   }
 }
@@ -25,6 +27,7 @@ function rowToCountry(r: any): Country {
   return {
     id: r.id,
     name: r.name,
+    countryCode: r.country_code ?? '',
     phoneFormat: r.phone_format ?? '',
     zipFormat: r.zip_format ?? '',
     city: r.city ?? '',
@@ -57,6 +60,14 @@ function rowToChecklist(r: any): ChecklistTemplate {
     items: r.items ?? [],
   }
 }
+function rowToStepTemplate(r: any): StepTemplate {
+  return {
+    id: r.id,
+    name: r.name,
+    step: r.step as ProcessStep,
+    createdAt: r.created_at,
+  }
+}
 function rowToProcess(r: any): ProcessTemplate {
   return {
     id: r.id,
@@ -79,6 +90,40 @@ function rowToProject(r: any): Project {
   }
 }
 
+function unlinkStepsRecursive(steps: ProcessStep[], templateId: string): ProcessStep[] {
+  return steps.map((step) => {
+    const updated = { ...step }
+    if (updated.stepTemplateId === templateId) {
+      updated.stepTemplateId = undefined
+    }
+    if (step.type === 'branch') {
+      const branchStep = updated as any
+      branchStep.options = branchStep.options.map((opt: any) => ({
+        ...opt,
+        steps: unlinkStepsRecursive(opt.steps, templateId),
+      }))
+    }
+    return updated
+  })
+}
+
+function updateStepsWithTemplate(steps: ProcessStep[], templateId: string, newStep: ProcessStep): ProcessStep[] {
+  return steps.map((step) => {
+    let updated = { ...step }
+    if (updated.stepTemplateId === templateId) {
+      updated = { ...newStep, id: step.id, stepTemplateId: templateId }
+    }
+    if (step.type === 'branch') {
+      const branchStep = updated as any
+      branchStep.options = branchStep.options.map((opt: any) => ({
+        ...opt,
+        steps: updateStepsWithTemplate(opt.steps, templateId, newStep),
+      }))
+    }
+    return updated
+  })
+}
+
 export const api = {
   // ---------- site_types ----------
   async listSiteTypes(): Promise<SiteType[]> {
@@ -92,7 +137,7 @@ export const api = {
   async createSiteType(name: string): Promise<SiteType> {
     const { data, error } = await supabase
       .from('site_types')
-      .insert({ name })
+      .insert({ name, site_template_id: 'webcopy' })
       .select()
       .single()
     if (error) throw error
@@ -102,6 +147,7 @@ export const api = {
     const update: Record<string, unknown> = {}
     if (patch.name !== undefined) update.name = patch.name
     if (patch.recordsTemplate !== undefined) update.records_template = patch.recordsTemplate
+    if (patch.siteTemplateId !== undefined) update.site_template_id = patch.siteTemplateId
     const { error } = await supabase.from('site_types').update(update).eq('id', id)
     if (error) throw error
   },
@@ -124,6 +170,7 @@ export const api = {
       .from('countries')
       .insert({
         name: payload.name,
+        country_code: payload.countryCode,
         phone_format: payload.phoneFormat,
         zip_format: payload.zipFormat,
         city: payload.city,
@@ -137,10 +184,11 @@ export const api = {
     const { error } = await supabase
       .from('countries')
       .update({
-        name: patch.name,
-        phone_format: patch.phoneFormat,
-        zip_format: patch.zipFormat,
-        city: patch.city,
+        ...(patch.name !== undefined ? { name: patch.name } : {}),
+        ...(patch.countryCode !== undefined ? { country_code: patch.countryCode } : {}),
+        ...(patch.phoneFormat !== undefined ? { phone_format: patch.phoneFormat } : {}),
+        ...(patch.zipFormat !== undefined ? { zip_format: patch.zipFormat } : {}),
+        ...(patch.city !== undefined ? { city: patch.city } : {}),
       })
       .eq('id', id)
     if (error) throw error
@@ -267,6 +315,72 @@ export const api = {
     if (error) throw error
   },
 
+  // ---------- step_templates ----------
+  async listStepTemplates(): Promise<StepTemplate[]> {
+    const { data, error } = await supabase
+      .from('step_templates')
+      .select('*')
+      .order('created_at', { ascending: true })
+    if (error) throw error
+    return (data ?? []).map(rowToStepTemplate)
+  },
+  async createStepTemplate(name: string, step: ProcessStep): Promise<StepTemplate> {
+    const { data, error } = await supabase
+      .from('step_templates')
+      .insert({
+        name,
+        step,
+      })
+      .select()
+      .single()
+    if (error) throw error
+    return rowToStepTemplate(data)
+  },
+  async updateStepTemplate(id: string, patch: Partial<StepTemplate>): Promise<void> {
+    const update: Record<string, unknown> = {}
+    if (patch.name !== undefined) update.name = patch.name
+    if (patch.step !== undefined) update.step = patch.step
+    const { error } = await supabase.from('step_templates').update(update).eq('id', id)
+    if (error) throw error
+
+    if (patch.step !== undefined) {
+      const { data: processes, error: fetchError } = await supabase
+        .from('process_templates')
+        .select('id, steps')
+      if (fetchError) throw fetchError
+
+      for (const proc of processes ?? []) {
+        const steps = (proc.steps ?? []) as ProcessStep[]
+        const updated = updateStepsWithTemplate(steps, id, patch.step)
+        const { error: updateError } = await supabase
+          .from('process_templates')
+          .update({ steps: updated })
+          .eq('id', proc.id)
+        if (updateError) throw updateError
+      }
+    }
+  },
+  async deleteStepTemplate(id: string): Promise<void> {
+    const { error } = await supabase.from('step_templates').delete().eq('id', id)
+    if (error) throw error
+  },
+  async unlinkStepTemplate(templateId: string): Promise<void> {
+    const { data: processes, error: fetchError } = await supabase
+      .from('process_templates')
+      .select('id, steps')
+    if (fetchError) throw fetchError
+
+    for (const proc of processes ?? []) {
+      const steps = (proc.steps ?? []) as ProcessStep[]
+      const updated = unlinkStepsRecursive(steps, templateId)
+      const { error: updateError } = await supabase
+        .from('process_templates')
+        .update({ steps: updated })
+        .eq('id', proc.id)
+      if (updateError) throw updateError
+    }
+  },
+
   // ---------- process_templates ----------
   async listProcesses(): Promise<ProcessTemplate[]> {
     const { data, error } = await supabase
@@ -344,6 +458,37 @@ export const api = {
   },
   async deleteProject(id: string): Promise<void> {
     const { error } = await supabase.from('projects').delete().eq('id', id)
+    if (error) throw error
+  },
+  async deleteProjects(ids: string[]): Promise<void> {
+    if (ids.length === 0) return
+    const { error } = await supabase.from('projects').delete().in('id', ids)
+    if (error) throw error
+  },
+
+  // ---------- app settings ----------
+  async getAppSettings(): Promise<any> {
+    const { data, error } = await supabase
+      .from('app_settings')
+      .select('*')
+      .eq('key', 'password_generator')
+      .maybeSingle()
+    if (error) throw error
+    return data
+  },
+  async getAppSetting(key: string): Promise<any> {
+    const { data, error } = await supabase
+      .from('app_settings')
+      .select('*')
+      .eq('key', key)
+      .maybeSingle()
+    if (error) throw error
+    return data
+  },
+  async updateAppSettings(key: string, value: any): Promise<void> {
+    const { error } = await supabase
+      .from('app_settings')
+      .upsert({ key, value, updated_at: new Date().toISOString() }, { onConflict: 'key' })
     if (error) throw error
   },
 }

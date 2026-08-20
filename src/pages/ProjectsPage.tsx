@@ -4,6 +4,7 @@ import {
   ActionIcon,
   Badge,
   Button,
+  Checkbox,
   CopyButton,
   Group,
   Modal,
@@ -39,15 +40,49 @@ export function ProjectsPage() {
   const updateProject = useAppStore((s) => s.updateProject)
   const setProjectData = useAppStore((s) => s.setProjectData)
   const removeProject = useAppStore((s) => s.removeProject)
+  const removeProjects = useAppStore((s) => s.removeProjects)
 
   const [filter, setFilter] = useState<ProjectStatus>('active')
   const [createOpen, setCreateOpen] = useState(false)
+  const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set())
 
   const selected = projects.find((p) => p.id === projectId) ?? null
   const filtered = useMemo(
     () => projects.filter((p) => p.status === filter),
     [projects, filter],
   )
+  const sectionLabel = STATUSES.find((s) => s.value === filter)?.label ?? filter
+
+  const toggleChecked = (id: string, checked: boolean) => {
+    setCheckedIds((prev) => {
+      const next = new Set(prev)
+      if (checked) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  }
+
+  const afterDelete = (deletedIds: string[]) => {
+    setCheckedIds((prev) => {
+      const next = new Set(prev)
+      deletedIds.forEach((id) => next.delete(id))
+      return next
+    })
+    if (projectId && deletedIds.includes(projectId)) {
+      navigate('/projects')
+    }
+  }
+
+  const deleteProjects = async (ids: string[], message: string) => {
+    if (ids.length === 0) return
+    if (!confirm(message)) return
+    try {
+      await removeProjects(ids)
+      afterDelete(ids)
+    } catch (e: any) {
+      notifications.show({ color: 'red', message: e?.message ?? 'Delete failed' })
+    }
+  }
 
   return (
     <>
@@ -67,7 +102,13 @@ export function ProjectsPage() {
 
       <div className={layout.split}>
         <div className={layout.panel}>
-          <Tabs value={filter} onChange={(v) => setFilter((v as ProjectStatus) ?? 'active')}>
+          <Tabs
+            value={filter}
+            onChange={(v) => {
+              setFilter((v as ProjectStatus) ?? 'active')
+              setCheckedIds(new Set())
+            }}
+          >
             <Tabs.List>
               {STATUSES.map((s) => (
                 <Tabs.Tab key={s.value} value={s.value}>
@@ -76,6 +117,38 @@ export function ProjectsPage() {
               ))}
             </Tabs.List>
           </Tabs>
+          {filtered.length > 0 && (
+            <Group gap={6} mt={10} wrap="nowrap">
+              <Button
+                variant="light"
+                color="red"
+                size="xs"
+                leftSection={<IconTrash size={12} />}
+                disabled={checkedIds.size === 0}
+                onClick={() =>
+                  void deleteProjects(
+                    filtered.filter((p) => checkedIds.has(p.id)).map((p) => p.id),
+                    `Delete ${checkedIds.size} selected project(s)?`,
+                  )
+                }
+              >
+                Delete selected
+              </Button>
+              <Button
+                variant="subtle"
+                color="red"
+                size="xs"
+                onClick={() =>
+                  void deleteProjects(
+                    filtered.map((p) => p.id),
+                    `Delete all ${filtered.length} project(s) in ${sectionLabel}?`,
+                  )
+                }
+              >
+                Delete all
+              </Button>
+            </Group>
+          )}
           <div className={layout.panelScroll} style={{ marginTop: 12 }}>
             <Stack gap={4}>
               {filtered.length === 0 && (
@@ -86,21 +159,45 @@ export function ProjectsPage() {
               {filtered.map((p) => {
                 const st = siteTypes.find((s) => s.id === p.siteTypeId)
                 return (
-                  <button
+                  <div
                     key={p.id}
-                    type="button"
                     className={`${layout.itemRow} ${
                       selected?.id === p.id ? layout.itemRowActive : ''
                     }`}
-                    onClick={() => navigate(`/projects/${p.id}`)}
                   >
-                    <div className={layout.itemMain}>
-                      <div className={layout.itemTitle}>{p.name}</div>
-                      <div className={layout.itemMeta}>
-                        {st?.name ?? 'No type'} · {p.data?.['DOMAIN'] || 'no domain'}
+                    <Checkbox
+                      size="xs"
+                      checked={checkedIds.has(p.id)}
+                      onChange={(e) => toggleChecked(p.id, e.currentTarget.checked)}
+                      onClick={(e) => e.stopPropagation()}
+                      styles={{
+                        root: { cursor: 'pointer' },
+                        input: { cursor: 'pointer' },
+                        inner: { cursor: 'pointer' },
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/projects/${p.id}`)}
+                      style={{
+                        flex: 1,
+                        minWidth: 0,
+                        background: 'none',
+                        border: 'none',
+                        padding: 0,
+                        textAlign: 'left',
+                        cursor: 'pointer',
+                        color: 'inherit',
+                      }}
+                    >
+                      <div className={layout.itemMain}>
+                        <div className={layout.itemTitle}>{p.name}</div>
+                        <div className={layout.itemMeta}>
+                          {st?.name ?? 'No type'} · {p.data?.['DOMAIN'] || 'no domain'}
+                        </div>
                       </div>
-                    </div>
-                  </button>
+                    </button>
+                  </div>
                 )
               })}
             </Stack>
@@ -114,7 +211,10 @@ export function ProjectsPage() {
               project={selected}
               siteTypes={siteTypes}
               processes={processes}
-              onRename={(name) => updateProject(selected.id, { name })}
+              onRename={(name) => {
+                void updateProject(selected.id, { name })
+                void setProjectData(selected.id, { ...selected.data, PROJECT_NAME: name })
+              }}
               onChangeStatus={(status) => updateProject(selected.id, { status })}
               onChangeProcess={(processTemplateId) =>
                 updateProject(selected.id, { processTemplateId })
@@ -178,6 +278,7 @@ function CreateProjectModal({
 }) {
   const siteTypes = useAppStore((s) => s.siteTypes)
   const processes = useAppStore((s) => s.processes)
+  const projects = useAppStore((s) => s.projects)
   const [name, setName] = useState('')
   const [siteTypeId, setSiteTypeId] = useState<string | null>(null)
   const [processTemplateId, setProcessTemplateId] = useState<string | null>(null)
@@ -186,9 +287,19 @@ function CreateProjectModal({
     (p) => !p.siteTypeId || p.siteTypeId === siteTypeId,
   )
 
+  const generateProjectName = (typeId: string | null) => {
+    if (!typeId) return ''
+    const siteType = siteTypes.find((s) => s.id === typeId)
+    if (!siteType) return ''
+    const projectsOfType = projects.filter((p) => p.siteTypeId === typeId)
+    const nextNumber = projectsOfType.length + 1
+    return `${siteType.name} #${nextNumber}`
+  }
+
   const handleSubmit = () => {
-    if (!name.trim() || !siteTypeId) return
-    onCreate({ name: name.trim(), siteTypeId, processTemplateId })
+    if (!siteTypeId) return
+    const finalName = name.trim() || generateProjectName(siteTypeId)
+    onCreate({ name: finalName, siteTypeId, processTemplateId })
     setName('')
     setSiteTypeId(null)
     setProcessTemplateId(null)
@@ -198,8 +309,8 @@ function CreateProjectModal({
     <Modal opened={opened} onClose={onClose} title="New project" centered>
       <Stack>
         <TextInput
-          label="Project name"
-          placeholder="My new site"
+          label="Project name (optional)"
+          placeholder={siteTypeId ? generateProjectName(siteTypeId) : 'My new site'}
           value={name}
           onChange={(e) => setName(e.currentTarget.value)}
           autoFocus
@@ -225,7 +336,7 @@ function CreateProjectModal({
           <Button variant="default" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={handleSubmit} disabled={!name.trim() || !siteTypeId}>
+          <Button onClick={handleSubmit} disabled={!siteTypeId}>
             Create
           </Button>
         </Group>
@@ -264,11 +375,22 @@ function ProjectDetail({
   const nameDirty = name !== project.name
 
   const countries = useAppStore((s) => s.countries)
+  const allProjects = useAppStore((s) => s.projects)
   const dataKeys = useMemo(() => Object.keys(project.data), [project.data])
+
+  const generateProjectName = (typeId: string | null) => {
+    if (!typeId) return ''
+    const siteType = siteTypes.find((s) => s.id === typeId)
+    if (!siteType) return ''
+    const projectsOfType = allProjects.filter((p) => p.siteTypeId === typeId)
+    const nextNumber = projectsOfType.length + 1
+    return `${siteType.name} #${nextNumber}`
+  }
 
   const commitField = (key: string, value: string) => {
     if ((project.data[key] ?? '') === value) return
-    void onDataChange({ ...project.data, [key]: value })
+    const finalValue = key === 'PROJECT_NAME' && !value.trim() ? generateProjectName(project.siteTypeId) : value
+    void onDataChange({ ...project.data, [key]: finalValue })
   }
 
   const removeField = (key: string) => {
@@ -286,7 +408,6 @@ function ProjectDetail({
           onKeyDown={(e) => {
             if (e.key === 'Enter' && nameDirty) void onRename(name)
           }}
-          size="md"
           style={{ flex: 1 }}
         />
         <Button onClick={() => nameDirty && void onRename(name)} disabled={!nameDirty}>
@@ -301,7 +422,7 @@ function ProjectDetail({
         <Button leftSection={<IconRoute size={16} />} onClick={onOpenProcess}>
           Open process
         </Button>
-        <ActionIcon color="red" variant="light" onClick={onDelete}>
+        <ActionIcon color="red" variant="light" size="lg" onClick={onDelete}>
           <IconTrash size={16} />
         </ActionIcon>
       </Group>
@@ -333,12 +454,14 @@ function ProjectDetail({
       </Text>
 
       <Stack gap={10} style={{ overflow: 'auto', flex: 1 }}>
+
         {dataKeys.length === 0 && (
           <Text c="dimmed" size="sm">
             No data yet. Run the project process to fill placeholders.
           </Text>
         )}
         {dataKeys.map((k) => {
+          if (k === 'PROJECT_NAME') return null
           const mask = maskForKey(k, project.data, countries)
           const value = project.data[k] ?? ''
           const copyIcon = value ? (

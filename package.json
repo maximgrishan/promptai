@@ -5,10 +5,16 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && npm run build:api && node scripts/stage-api-dist.mjs",
+    "build:api": "npm run build -w @proaiprompt/project-api",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "api:dev": "npm run dev -w @proaiprompt/project-api",
+    "dev:all": "npx concurrently -n web,api -c blue,green \"npm run dev\" \"npm run api:dev\""
   },
+  "workspaces": [
+    "packages/*"
+  ],
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/modifiers": "^9.0.0",

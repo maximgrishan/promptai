@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
   ActionIcon,
@@ -21,10 +21,11 @@ import {
   IconClipboardCheck,
   IconCopy,
   IconForms,
-  IconPlayerPlay,
+  IconLink,
   IconSparkles,
   IconStack2,
   IconAlignLeft,
+  IconPackage,
 } from '@tabler/icons-react'
 import { useAppStore } from '../store/useAppStore'
 import layout from '../components/PageLayout.module.css'
@@ -32,6 +33,7 @@ import {
   BufferedPasswordInput,
   BufferedTextInput,
   BufferedTextarea,
+  BufferedGeneratedInput,
   MaskedInput,
 } from '../components/BufferedInput'
 import type {
@@ -46,6 +48,17 @@ import type {
 } from '../types/domain'
 import { flattenSteps } from '../lib/steps'
 import { htmlToPlainText, substitutePlaceholders, maskForKey } from '../lib/placeholders'
+import { StepImageAttachments } from '../components/StepImageAttachments'
+import { parseImageList, resultImagesKey } from '../lib/imageAttachments'
+import {
+  generateChat,
+  downloadProjectArchive,
+  prepareProject,
+  userTextMessage,
+  userVisionMessage,
+} from '../lib/projectApi'
+import { notifications } from '@mantine/notifications'
+import { generateProxy, resolveCountryCode } from '../lib/proxyGenerator'
 
 const stepIcon: Record<StepType, any> = {
   prompt: IconSparkles,
@@ -53,6 +66,77 @@ const stepIcon: Record<StepType, any> = {
   data_form: IconForms,
   checklist: IconClipboardCheck,
   branch: IconStack2,
+  export: IconPackage,
+}
+
+function projectChoices(progress: Project['progress']) {
+  const map: Record<string, string> = {}
+  for (const [stepId, entry] of Object.entries(progress)) {
+    if (entry.branchChoice) map[stepId] = entry.branchChoice
+  }
+  return map
+}
+
+function projectProgressPct(
+  project: Project,
+  processes: { id: string; steps: ProcessStep[] }[],
+) {
+  const template = processes.find((p) => p.id === project.processTemplateId)
+  if (!template) return 0
+  const flat = flattenSteps(template.steps, projectChoices(project.progress))
+  if (flat.length === 0) return 0
+  const done = flat.filter((f) => project.progress[f.step.id]?.done).length
+  return Math.round((done / flat.length) * 100)
+}
+
+function TabTypeBadge({
+  label,
+  pct,
+  hidden,
+}: {
+  label: string
+  pct: number
+  hidden: boolean
+}) {
+  if (pct >= 100) {
+    return (
+      <Badge
+        size="xs"
+        variant="filled"
+        color="green"
+        style={{ visibility: hidden ? 'hidden' : 'visible', pointerEvents: 'none' }}
+      >
+        {label}
+      </Badge>
+    )
+  }
+
+  return (
+    <Badge
+      size="xs"
+      variant="light"
+      style={{
+        visibility: hidden ? 'hidden' : 'visible',
+        position: 'relative',
+        overflow: 'hidden',
+        pointerEvents: 'none',
+        cursor: 'pointer',
+      }}
+    >
+      <span
+        aria-hidden
+        style={{
+          position: 'absolute',
+          left: 0,
+          top: 0,
+          bottom: 0,
+          width: `${pct}%`,
+          background: 'var(--tab-progress-fill)',
+        }}
+      />
+      <span style={{ position: 'relative' }}>{label}</span>
+    </Badge>
+  )
 }
 
 export function ProcessRunnerPage() {
@@ -60,18 +144,40 @@ export function ProcessRunnerPage() {
   const { projectId } = useParams()
   const projects = useAppStore((s) => s.projects)
   const processes = useAppStore((s) => s.processes)
+  const siteTypes = useAppStore((s) => s.siteTypes)
 
   const activeProjects = useMemo(
     () => projects.filter((p) => p.status === 'active'),
     [projects],
   )
   const project = projects.find((p) => p.id === projectId) ?? null
+  const tabsScrollRef = useRef<HTMLDivElement>(null)
+  const [tabFade, setTabFade] = useState({ left: false, right: false })
+
+  const updateTabFade = () => {
+    const el = tabsScrollRef.current
+    if (!el) return
+    const { scrollLeft, scrollWidth, clientWidth } = el
+    setTabFade({
+      left: scrollLeft > 2,
+      right: scrollLeft + clientWidth < scrollWidth - 2,
+    })
+  }
 
   useEffect(() => {
     if (!projectId && activeProjects.length > 0) {
       navigate(`/process/${activeProjects[0].id}`, { replace: true })
     }
   }, [projectId, activeProjects, navigate])
+
+  useEffect(() => {
+    const el = tabsScrollRef.current
+    if (!el) return
+    updateTabFade()
+    const ro = new ResizeObserver(updateTabFade)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [activeProjects.length])
 
   return (
     <>
@@ -82,19 +188,107 @@ export function ProcessRunnerPage() {
         </div>
       </div>
 
-      <Tabs
-        value={projectId ?? ''}
-        onChange={(v) => v && navigate(`/process/${v}`)}
-        mb="md"
-      >
-        <Tabs.List>
-          {activeProjects.map((p) => (
-            <Tabs.Tab key={p.id} value={p.id}>
-              {p.name}
-            </Tabs.Tab>
-          ))}
-        </Tabs.List>
-      </Tabs>
+      <Group align="center" gap="md" mb="md" wrap="nowrap" style={{ minHeight: 56 }}>
+        <div
+          style={{
+            position: 'relative',
+            flex: 1,
+            minWidth: 0,
+            overflow: 'hidden',
+          }}
+        >
+          <div
+            ref={tabsScrollRef}
+            onScroll={updateTabFade}
+            style={{
+              overflowX: 'auto',
+              overflowY: 'hidden',
+              scrollBehavior: 'smooth',
+              msOverflowStyle: 'none',
+              scrollbarWidth: 'none',
+            }}
+            className="hide-scrollbar"
+          >
+            <style>{`
+            .hide-scrollbar::-webkit-scrollbar {
+              display: none;
+            }
+            .tabs-no-wrap [role="tablist"] {
+              flex-wrap: nowrap !important;
+              border-bottom: 1px solid var(--border-subtle) !important;
+              width: max-content;
+              min-width: 100%;
+            }
+            .tabs-no-wrap [role="tab"] {
+              white-space: nowrap;
+              flex-shrink: 0;
+              height: 56px;
+              overflow: hidden;
+              border-bottom: 2px solid transparent;
+            }
+            .tabs-no-wrap [role="tab"]:focus,
+            .tabs-no-wrap [role="tab"]:focus-visible {
+              outline: none !important;
+              box-shadow: none !important;
+            }
+            .tabs-no-wrap [role="tab"][data-active="true"] {
+              border-bottom: 2px solid var(--accent) !important;
+            }
+          `}</style>
+            <Tabs
+              value={projectId ?? ''}
+              onChange={(v) => v && navigate(`/process/${v}`)}
+              style={{ minWidth: 'fit-content' }}
+              className="tabs-no-wrap"
+            >
+              <Tabs.List style={{ flexWrap: 'nowrap' }}>
+                {activeProjects.map((p) => {
+                  const siteType = siteTypes.find((s) => s.id === p.siteTypeId)
+                  const pct = projectProgressPct(p, processes)
+                  return (
+                    <Tabs.Tab key={p.id} value={p.id}>
+                      <Stack gap={4} align="flex-start">
+                        <span>{p.name}</span>
+                        <TabTypeBadge
+                          label={siteType?.name ?? '—'}
+                          pct={pct}
+                          hidden={!siteType}
+                        />
+                      </Stack>
+                    </Tabs.Tab>
+                  )
+                })}
+              </Tabs.List>
+            </Tabs>
+          </div>
+          {tabFade.left && (
+            <div
+              style={{
+                position: 'absolute',
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: 60,
+                background: 'linear-gradient(to left, transparent, var(--bg-base))',
+                pointerEvents: 'none',
+              }}
+            />
+          )}
+          {tabFade.right && (
+            <div
+              style={{
+                position: 'absolute',
+                right: 0,
+                top: 0,
+                bottom: 0,
+                width: 60,
+                background: 'linear-gradient(to right, transparent, var(--bg-base))',
+                pointerEvents: 'none',
+              }}
+            />
+          )}
+        </div>
+      </Group>
 
       {!project ? (
         <Text c="dimmed">No active project selected.</Text>
@@ -116,15 +310,30 @@ function Runner({
   const setStepProgress = useAppStore((s) => s.setStepProgress)
   const setProjectData = useAppStore((s) => s.setProjectData)
 
+  const siteTypes = useAppStore((s) => s.siteTypes)
+  const allProjects = useAppStore((s) => s.projects)
+
+  const generateProjectName = (typeId: string | null) => {
+    if (!typeId) return ''
+    const siteType = siteTypes.find((s) => s.id === typeId)
+    if (!siteType) return ''
+    const projectsOfType = allProjects.filter((p) => p.siteTypeId === typeId)
+    const nextNumber = projectsOfType.length + 1
+    return `${siteType.name} #${nextNumber}`
+  }
+
+  const handleDataChange = (data: Record<string, string>) => {
+    setProjectData(project.id, data)
+    const projectNameValue = data['PROJECT_NAME']?.trim()
+    const finalName = projectNameValue || generateProjectName(project.siteTypeId)
+    if (finalName && finalName !== project.name) {
+      updateProject(project.id, { name: finalName })
+    }
+  }
+
   const template = processes.find((p) => p.id === project.processTemplateId) ?? null
 
-  const choices = useMemo(() => {
-    const map: Record<string, string> = {}
-    for (const [stepId, entry] of Object.entries(project.progress)) {
-      if (entry.branchChoice) map[stepId] = entry.branchChoice
-    }
-    return map
-  }, [project.progress])
+  const choices = useMemo(() => projectChoices(project.progress), [project.progress])
 
   const flat = useMemo(
     () => (template ? flattenSteps(template.steps, choices) : []),
@@ -172,7 +381,7 @@ function Runner({
   }
 
   return (
-    <div className={layout.split3} style={{ height: 'calc(100vh - 160px)' }}>
+    <div className={layout.split3} style={{ height: 'calc(100vh - 200px)' }}>
       <div className={layout.panel}>
         <div className={layout.panelHeader}>
           <span className={layout.panelTitle}>Timeline</span>
@@ -230,8 +439,8 @@ function Runner({
             }
             onMarkDone={(done) => markDone(active.step.id, done)}
             onDataChange={(data) => setProjectData(project.id, data)}
-            onChecklistChange={(items) =>
-              setStepProgress(project.id, active.step.id, { checklistDone: items })
+            onChecklistChange={(items, allDone) =>
+              setStepProgress(project.id, active.step.id, { checklistDone: items, done: allDone })
             }
           />
         ) : (
@@ -242,10 +451,76 @@ function Runner({
       <div className={layout.panel} style={{ overflow: 'auto' }}>
         <SidePanel
           project={project}
-          onChange={(data) => setProjectData(project.id, data)}
+          onChange={handleDataChange}
         />
       </div>
     </div>
+  )
+}
+
+function ExportStepView({
+  project,
+  onMarkDone,
+  onDataChange,
+  done,
+}: {
+  project: Project
+  onMarkDone: (d: boolean) => void
+  onDataChange: (data: Record<string, string>) => void
+  done: boolean
+}) {
+  const [loading, setLoading] = useState(false)
+
+  const handleExport = async () => {
+    setLoading(true)
+    try {
+      await prepareProject(project.id, true)
+      onDataChange({
+        ...project.data,
+        PREPARE_STATUS: 'prepared',
+        PREPARED_AT: new Date().toISOString(),
+      })
+      const base =
+        project.data.DOMAIN?.trim() ||
+        project.data.PROJECT_NAME?.trim() ||
+        project.name ||
+        'project'
+      const safe = base.replace(/[^\w.-]+/g, '_')
+      await downloadProjectArchive(project.id, `${safe}.zip`)
+      if (!done) onMarkDone(true)
+    } catch (e: unknown) {
+      notifications.show({
+        color: 'red',
+        message: e instanceof Error ? e.message : 'Export failed',
+      })
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <Stack>
+      <Text size="sm" c="dimmed">
+        Creates the site workspace on the server and downloads the zip.
+      </Text>
+      <Group>
+        <Button
+          variant="filled"
+          loading={loading}
+          leftSection={<IconPackage size={14} />}
+          onClick={() => void handleExport()}
+        >
+          Export
+        </Button>
+        <Button
+          variant={done ? 'light' : 'default'}
+          size="sm"
+          onClick={() => onMarkDone(!done)}
+        >
+          {done ? 'Mark incomplete' : 'Mark done'}
+        </Button>
+      </Group>
+    </Stack>
   )
 }
 
@@ -301,17 +576,58 @@ function ProjectDataPanel({
 
   const keys = useMemo(() => {
     const set = new Set<string>(projectPlaceholders.map((p) => p.name))
-    Object.keys(project.data).forEach((k) => set.add(k))
+    Object.keys(project.data).forEach((k) => {
+      if (k !== 'PROJECT_NAME') set.add(k)
+    })
     return Array.from(set)
   }, [projectPlaceholders, project.data])
 
+  const siteTypes = useAppStore((s) => s.siteTypes)
+  const allProjects = useAppStore((s) => s.projects)
+
+  const generateProjectName = (typeId: string | null) => {
+    if (!typeId) return ''
+    const siteType = siteTypes.find((s) => s.id === typeId)
+    if (!siteType) return ''
+    const projectsOfType = allProjects.filter((p) => p.siteTypeId === typeId)
+    const nextNumber = projectsOfType.length + 1
+    return `${siteType.name} #${nextNumber}`
+  }
+
   const commit = (key: string, value: string) => {
     if ((project.data[key] ?? '') === value) return
-    onChange({ ...project.data, [key]: value })
+    if (key === 'PROJECT_NAME' && !value.trim()) {
+      const generatedName = generateProjectName(project.siteTypeId)
+      onChange({ ...project.data, [key]: generatedName })
+    } else {
+      onChange({ ...project.data, [key]: value })
+    }
   }
+
+  const projectNameValue = project.data['PROJECT_NAME'] ?? project.name ?? ''
+
+  const copyIcon = projectNameValue ? (
+    <CopyButton value={projectNameValue} timeout={1200}>
+      {({ copied, copy }) => (
+        <Tooltip label={copied ? 'Copied' : 'Copy'}>
+          <ActionIcon size="sm" variant="subtle" onClick={copy}>
+            {copied ? <IconCheck size={14} /> : <IconCopy size={14} />}
+          </ActionIcon>
+        </Tooltip>
+      )}
+    </CopyButton>
+  ) : null
 
   return (
     <Stack gap={8}>
+      <BufferedTextInput
+        label="PROJECT_NAME"
+        size="xs"
+        value={projectNameValue}
+        onCommit={(v) => commit('PROJECT_NAME', v)}
+        rightSection={copyIcon}
+      />
+
       {keys.length === 0 && (
         <Text c="dimmed" size="sm">
           No placeholders defined. Add some in Settings or fill data via timeline steps.
@@ -459,7 +775,7 @@ function ProcessTemplateAssign({
         w={300}
       />
       <Button
-        leftSection={<IconPlayerPlay size={16} />}
+        leftSection={<IconLink size={16} />}
         disabled={!selected}
         onClick={() => selected && onAssign(selected)}
       >
@@ -482,7 +798,7 @@ function StepRunner({
   onChoose: (branchId: string, optionId: string) => void
   onMarkDone: (done: boolean) => void
   onDataChange: (data: Record<string, string>) => void
-  onChecklistChange: (items: string[]) => void
+  onChecklistChange: (items: string[], allDone: boolean) => void
 }) {
   const Icon = stepIcon[step.type]
   const done = !!project.progress[step.id]?.done
@@ -500,7 +816,13 @@ function StepRunner({
       </Group>
 
       {step.type === 'prompt' && (
-        <PromptStepView step={step} project={project} onMarkDone={onMarkDone} done={done} />
+        <PromptStepBlock
+          step={step}
+          project={project}
+          onMarkDone={onMarkDone}
+          onDataChange={onDataChange}
+          done={done}
+        />
       )}
       {step.type === 'instruction' && (
         <InstructionStepView step={step} project={project} onMarkDone={onMarkDone} done={done} />
@@ -533,10 +855,18 @@ function StepRunner({
           }}
         />
       )}
+      {step.type === 'export' && (
+        <ExportStepView
+          project={project}
+          onMarkDone={onMarkDone}
+          onDataChange={onDataChange}
+          done={done}
+        />
+      )}
 
       {step.note && <InstructionNote text={step.note} data={project.data} />}
 
-      {step.resultKey && (
+      {step.resultKey && step.type !== 'prompt' && (
         <StepResultField
           resultKey={step.resultKey}
           project={project}
@@ -544,6 +874,44 @@ function StepRunner({
         />
       )}
     </Stack>
+  )
+}
+
+function PromptStepBlock({
+  step,
+  project,
+  onMarkDone,
+  onDataChange,
+  done,
+}: {
+  step: PromptStep
+  project: Project
+  onMarkDone: (d: boolean) => void
+  onDataChange: (data: Record<string, string>) => void
+  done: boolean
+}) {
+  const prompts = useAppStore((s) => s.prompts)
+  const prompt = prompts.find((p) => p.id === step.promptId)
+  const renderedText = useMemo(() => {
+    if (!prompt) return ''
+    const html = substitutePlaceholders(prompt.content, project.data, { html: true })
+    return htmlToPlainText(html)
+  }, [prompt, project.data])
+
+  return (
+    <>
+      <PromptStepView step={step} project={project} onMarkDone={onMarkDone} done={done} />
+      {step.resultKey && (
+        <StepResultField
+          resultKey={step.resultKey}
+          project={project}
+          onDataChange={onDataChange}
+          aiPromptText={step.aiModelId ? renderedText : undefined}
+          aiModelId={step.aiModelId ?? undefined}
+          withImages
+        />
+      )}
+    </>
   )
 }
 
@@ -600,7 +968,7 @@ function InstructionText({
                     maxWidth: '100%',
                     margin: '0 3px',
                     padding: '2px 8px',
-                    border: '1px solid var(--accent)',
+                    border: 'none',
                     borderRadius: 999,
                     background: 'var(--accent-soft)',
                     color: 'var(--text-primary)',
@@ -633,32 +1001,92 @@ function StepResultField({
   resultKey,
   project,
   onDataChange,
+  aiPromptText,
+  aiModelId,
+  withImages = false,
 }: {
   resultKey: string
   project: Project
   onDataChange: (data: Record<string, string>) => void
+  aiPromptText?: string
+  aiModelId?: string
+  withImages?: boolean
 }) {
   const value = project.data[resultKey] ?? ''
+  const imagesKey = resultImagesKey(resultKey)
+  const imageUrls = withImages ? parseImageList(project.data[imagesKey]) : []
+  const [generating, setGenerating] = useState(false)
+
+  const handleAiGenerate = async () => {
+    if (!aiModelId) return
+    if (!aiPromptText?.trim()) {
+      notifications.show({ color: 'red', message: 'No prompt text to generate from' })
+      return
+    }
+    if (value.trim() && !window.confirm('Replace existing result with AI output?')) return
+
+    setGenerating(true)
+    notifications.show({
+      id: 'ai-generate-progress',
+      color: 'blue',
+      autoClose: false,
+      message:
+        'Generating… Large models can take several minutes. Keep this tab open.',
+    })
+    try {
+      const { text } = await generateChat(
+        imageUrls.length
+          ? [userVisionMessage(aiPromptText, imageUrls)]
+          : [userTextMessage(aiPromptText)],
+        aiModelId,
+      )
+      onDataChange({ ...project.data, [resultKey]: text })
+      notifications.show({ color: 'green', message: 'Result generated' })
+    } catch (e: unknown) {
+      notifications.show({
+        color: 'red',
+        message: e instanceof Error ? e.message : 'Generate failed',
+      })
+    } finally {
+      notifications.hide('ai-generate-progress')
+      setGenerating(false)
+    }
+  }
+
   return (
     <Stack gap={6} mt="sm">
-      <Group justify="space-between">
+      <Group justify="space-between" wrap="nowrap" align="center">
         <Text size="sm" fw={600}>
           Result <code>({resultKey})</code>
         </Text>
-        {value && (
-          <CopyButton value={value} timeout={1200}>
-            {({ copied, copy }) => (
-              <Button
-                size="xs"
+        <Group gap="xs" wrap="nowrap">
+          {aiPromptText !== undefined && aiModelId && (
+            <Tooltip label="Generate into result">
+              <ActionIcon
                 variant="light"
-                leftSection={copied ? <IconCheck size={14} /> : <IconCopy size={14} />}
-                onClick={copy}
+                size="lg"
+                loading={generating}
+                aria-label="Generate with AI"
+                onClick={() => void handleAiGenerate()}
               >
-                {copied ? 'Copied' : 'Copy'}
-              </Button>
-            )}
-          </CopyButton>
-        )}
+                <IconSparkles size={16} />
+              </ActionIcon>
+            </Tooltip>
+          )}
+          {value && (
+            <CopyButton value={value} timeout={1200}>
+              {({ copied, copy }) => (
+                <Button
+                  variant="light"
+                  leftSection={copied ? <IconCheck size={14} /> : <IconCopy size={14} />}
+                  onClick={copy}
+                >
+                  {copied ? 'Copied' : 'Copy'}
+                </Button>
+              )}
+            </CopyButton>
+          )}
+        </Group>
       </Group>
       <BufferedTextarea
         placeholder="Paste the step result here. It will be saved to project data and can be reused in later steps via placeholders."
@@ -668,6 +1096,12 @@ function StepResultField({
         value={value}
         onCommit={(v) => onDataChange({ ...project.data, [resultKey]: v })}
       />
+      {withImages && (
+        <StepImageAttachments
+          value={project.data[imagesKey] ?? ''}
+          onChange={(raw) => onDataChange({ ...project.data, [imagesKey]: raw })}
+        />
+      )}
     </Stack>
   )
 }
@@ -705,7 +1139,7 @@ function PromptStepView({
           <CopyButton value={renderedText} timeout={1500}>
             {({ copied, copy }) => (
               <Tooltip label={copied ? 'Copied' : 'Copy as plain text'}>
-                <ActionIcon variant="light" onClick={copy}>
+                <ActionIcon variant="light" size="lg" onClick={copy}>
                   {copied ? <IconCheck size={16} /> : <IconCopy size={16} />}
                 </ActionIcon>
               </Tooltip>
@@ -715,7 +1149,6 @@ function PromptStepView({
             variant={done ? 'light' : 'filled'}
             leftSection={<IconCheck size={14} />}
             onClick={() => onMarkDone(!done)}
-            size="xs"
           >
             {done ? 'Mark incomplete' : 'Mark done'}
           </Button>
@@ -792,13 +1225,15 @@ function DataFormStepView({
   done: boolean
 }) {
   const countries = useAppStore((s) => s.countries)
+  const passwordGeneratorSettings = useAppStore((s) => s.passwordGeneratorSettings)
+  const proxyGeneratorSettings = useAppStore((s) => s.proxyGeneratorSettings)
   const commit = (key: string, value: string) => {
     if ((project.data[key] ?? '') === value) return
     onDataChange({ ...project.data, [key]: value })
   }
 
   return (
-    <Stack>
+    <Stack gap={10}>
       {step.fields.length === 0 && (
         <Text c="dimmed" size="sm">
           This data form has no fields.
@@ -829,6 +1264,7 @@ function DataFormStepView({
                 placeholder={f.placeholder}
                 value={value}
                 onCommit={(v) => commit(f.key, v)}
+                passwordGeneratorSettings={passwordGeneratorSettings}
               />
               {f.note && <InstructionNote text={f.note} data={project.data} />}
             </Stack>
@@ -851,7 +1287,33 @@ function DataFormStepView({
                     [`${f.key}_PHONE`]: c.phoneFormat,
                     [`${f.key}_ZIP`]: c.zipFormat,
                     [`${f.key}_CITY`]: c.city,
+                    [`${f.key}_CODE`]: c.countryCode,
                   })
+                }}
+              />
+              {f.note && <InstructionNote text={f.note} data={project.data} />}
+            </Stack>
+          )
+        }
+        if (f.type === 'proxy') {
+          return (
+            <Stack key={f.id} gap={4}>
+              <BufferedGeneratedInput
+                label={f.label}
+                placeholder={f.placeholder}
+                value={value}
+                onCommit={(v) => commit(f.key, v)}
+                generateLabel="Generate proxy"
+                onGenerate={() => {
+                  const code = resolveCountryCode(project.data, countries)
+                  if (!code) {
+                    notifications.show({
+                      color: 'red',
+                      message: 'Select a country first',
+                    })
+                    return null
+                  }
+                  return generateProxy(proxyGeneratorSettings, code)
                 }}
               />
               {f.note && <InstructionNote text={f.note} data={project.data} />}
@@ -892,7 +1354,7 @@ function ChecklistStepView({
 }: {
   step: ChecklistStep
   project: Project
-  onChecklistChange: (items: string[]) => void
+  onChecklistChange: (items: string[], allDone: boolean) => void
   onMarkDone: (d: boolean) => void
   done: boolean
 }) {
@@ -906,9 +1368,7 @@ function ChecklistStepView({
     const next = checked.includes(item)
       ? checked.filter((i) => i !== item)
       : [...checked, item]
-    onChecklistChange(next)
-    if (next.length === tpl.items.length && !done) onMarkDone(true)
-    if (next.length < tpl.items.length && done) onMarkDone(false)
+    onChecklistChange(next, next.length === tpl.items.length)
   }
 
   return (
@@ -927,7 +1387,14 @@ function ChecklistStepView({
         <Button
           variant={done ? 'light' : 'filled'}
           leftSection={<IconCheck size={14} />}
-          onClick={() => onMarkDone(!done)}
+          onClick={() => {
+            if (done) {
+              onMarkDone(false)
+              return
+            }
+            onChecklistChange(tpl.items, true)
+            onMarkDone(true)
+          }}
         >
           {done ? 'Mark incomplete' : 'Mark all done'}
         </Button>
@@ -974,7 +1441,7 @@ function BranchStepView({
               <Group justify="space-between">
                 <Text fw={500}>{o.label}</Text>
                 {selected && (
-                  <Badge color="violet" variant="light">
+                  <Badge variant="light">
                     Selected
                   </Badge>
                 )}

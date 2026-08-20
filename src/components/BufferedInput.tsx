@@ -1,6 +1,8 @@
-import { PasswordInput, TextInput, Textarea } from '@mantine/core'
+import { ActionIcon, CopyButton, PasswordInput, TextInput, Textarea } from '@mantine/core'
 import type { PasswordInputProps, TextInputProps, TextareaProps } from '@mantine/core'
-import { useEffect, useRef, useState } from 'react'
+import { IconRefresh, IconEye, IconEyeOff, IconCopy, IconCheck } from '@tabler/icons-react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { generatePassword } from '../lib/passwordGenerator'
 
 type BufferedTextInputProps = Omit<TextInputProps, 'value' | 'onChange'> & {
   value: string
@@ -67,9 +69,97 @@ export function BufferedTextarea({
   )
 }
 
+type BufferedGeneratedInputProps = Omit<TextInputProps, 'value' | 'onChange'> & {
+  value: string
+  onCommit: (v: string) => void
+  onGenerate: () => string | null
+  generateLabel?: string
+}
+
+export function BufferedGeneratedInput({
+  value,
+  onCommit,
+  onGenerate,
+  generateLabel = 'Generate',
+  onBlur,
+  onKeyDown,
+  ...rest
+}: BufferedGeneratedInputProps) {
+  const [local, setLocal] = useState(value)
+  useEffect(() => {
+    setLocal(value)
+  }, [value])
+
+  return (
+    <TextInput
+      {...rest}
+      value={local}
+      onChange={(e) => setLocal(e.currentTarget.value)}
+      onBlur={(e) => {
+        if (local !== value) onCommit(local)
+        onBlur?.(e)
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && local !== value) {
+          onCommit(local)
+        }
+        onKeyDown?.(e)
+      }}
+      styles={{
+        input: {
+          backgroundColor: 'var(--bg-input)',
+          borderColor: 'var(--border-subtle)',
+          color: 'var(--text-primary)',
+          '--input-section-size': '72px',
+        } as CSSProperties,
+        section: { background: 'transparent' },
+      }}
+      rightSection={
+        <div style={{ display: 'flex', gap: 0, alignItems: 'center', paddingRight: 18 }}>
+          <CopyButton value={local} timeout={1200}>
+            {({ copied, copy }) => (
+              <ActionIcon
+                variant="subtle"
+                size="sm"
+                title={copied ? 'Copied' : 'Copy'}
+                disabled={!local}
+                onClick={copy}
+              >
+                {copied ? <IconCheck size={14} /> : <IconCopy size={14} />}
+              </ActionIcon>
+            )}
+          </CopyButton>
+          <ActionIcon
+            variant="subtle"
+            size="sm"
+            title={generateLabel}
+            onClick={() => {
+              const next = onGenerate()
+              if (next == null) return
+              setLocal(next)
+              onCommit(next)
+            }}
+          >
+            <IconRefresh size={14} />
+          </ActionIcon>
+        </div>
+      }
+    />
+  )
+}
+
 type BufferedPasswordInputProps = Omit<PasswordInputProps, 'value' | 'onChange'> & {
   value: string
   onCommit: (v: string) => void
+  onGeneratePassword?: (password: string) => void
+  passwordGeneratorSettings?: {
+    length: number
+    useUppercase: boolean
+    useLowercase: boolean
+    useNumbers: boolean
+    useSymbols: boolean
+    requireExclamation: boolean
+  }
 }
 
 export function BufferedPasswordInput({
@@ -77,12 +167,23 @@ export function BufferedPasswordInput({
   onCommit,
   onBlur,
   onKeyDown,
+  onGeneratePassword,
+  passwordGeneratorSettings,
   ...rest
 }: BufferedPasswordInputProps) {
   const [local, setLocal] = useState(value)
+  const [visible, setVisible] = useState(false)
   useEffect(() => {
     setLocal(value)
   }, [value])
+
+  const handleGeneratePassword = () => {
+    if (!passwordGeneratorSettings) return
+    const newPassword = generatePassword(passwordGeneratorSettings)
+    setLocal(newPassword)
+    onCommit(newPassword)
+    onGeneratePassword?.(newPassword)
+  }
 
   return (
     <PasswordInput
@@ -98,6 +199,38 @@ export function BufferedPasswordInput({
           onCommit(local)
         }
         onKeyDown?.(e)
+      }}
+      visible={visible}
+      onVisibilityChange={setVisible}
+      rightSection={
+        passwordGeneratorSettings ? (
+          <div style={{ display: 'flex', gap: 0, alignItems: 'center', paddingRight: 18 }}>
+            <ActionIcon
+              variant="subtle"
+              size="sm"
+              onClick={() => setVisible(!visible)}
+              title={visible ? 'Hide password' : 'Show password'}
+            >
+              {visible ? <IconEyeOff size={14} /> : <IconEye size={14} />}
+            </ActionIcon>
+            <ActionIcon
+              variant="subtle"
+              size="sm"
+              onClick={handleGeneratePassword}
+              title="Generate password"
+            >
+              <IconRefresh size={14} />
+            </ActionIcon>
+          </div>
+        ) : undefined
+      }
+      styles={{
+        input: {
+          backgroundColor: 'var(--bg-input)',
+          borderColor: 'var(--border-subtle)',
+          color: 'var(--text-primary)',
+          '--input-section-size': '72px',
+        } as CSSProperties,
       }}
     />
   )

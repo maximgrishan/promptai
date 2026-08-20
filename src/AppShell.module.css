@@ -8,7 +8,7 @@
 }
 
 .sidebar {
-  background: var(--bg-elevated);
+  background: var(--bg-sidebar);
   border-right: 1px solid var(--border-subtle);
   display: flex;
   flex-direction: column;
@@ -31,7 +31,7 @@
   width: 30px;
   height: 30px;
   border-radius: 9px;
-  background: linear-gradient(135deg, #7a52ff, #4624af);
+  background: linear-gradient(135deg, var(--brand-from), var(--brand-to));
   display: grid;
   place-items: center;
   color: #fff;
@@ -82,19 +82,48 @@
   color: var(--text-primary);
 }
 
+.navButton {
+  width: 100%;
+  margin: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-family: inherit;
+  line-height: inherit;
+  text-align: left;
+  appearance: none;
+  box-sizing: border-box;
+}
+
 .spacer {
   flex: 1;
 }
 
-.userBlock {
-  border-top: 1px solid var(--border-subtle);
-  padding-top: 12px;
-  margin-top: 12px;
+.userDivider {
+  height: 1px;
+  margin: 8px 12px;
+  background: var(--border-subtle);
+  flex: 0 0 auto;
+}
+
+.themeToggle {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  width: 100%;
   gap: 10px;
-  color: var(--text-secondary);
-  font-size: 12px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.themeToggle:hover {
+  border-color: var(--border-strong);
 }
 
 .main {
@@ -107,6 +136,8 @@
   flex: 1;
   overflow: auto;
   padding: 28px 32px;
+  display: flex;
+  flex-direction: column;
 }
 
 .loader {
