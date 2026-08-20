@@ -82,14 +82,28 @@
   color: var(--text-primary);
 }
 
+.navButton {
+  width: 100%;
+  margin: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-family: inherit;
+  line-height: inherit;
+  text-align: left;
+  appearance: none;
+  box-sizing: border-box;
+}
+
 .spacer {
   flex: 1;
 }
 
-.userBlock {
-  border-top: 1px solid var(--border-subtle);
-  padding-top: 12px;
-  margin-top: 12px;
+.userDivider {
+  height: 1px;
+  margin: 8px 12px;
+  background: var(--border-subtle);
+  flex: 0 0 auto;
 }
 
 .themeToggle {

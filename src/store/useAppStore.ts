@@ -127,6 +127,7 @@ interface AppState {
   updateProxyGeneratorSettings: (patch: Partial<ProxyGeneratorSettings>) => Promise<void>
   updateAiConfig: (patch: Partial<AiConfig>) => Promise<void>
   updateCursorBuildRules: (rules: CursorBuildRules) => Promise<void>
+  reset: () => void
 }
 
 export const useAppStore = create<AppState>((set, get) => ({
@@ -144,6 +145,25 @@ export const useAppStore = create<AppState>((set, get) => ({
   proxyGeneratorSettings: defaultProxyGeneratorSettings(),
   aiConfig: defaultAiConfig(),
   cursorBuildRules: {},
+
+  reset() {
+    set({
+      status: 'idle',
+      error: null,
+      siteTypes: [],
+      countries: [],
+      placeholders: [],
+      prompts: [],
+      checklists: [],
+      stepTemplates: [],
+      processes: [],
+      projects: [],
+      passwordGeneratorSettings: defaultPasswordGeneratorSettings(),
+      proxyGeneratorSettings: defaultProxyGeneratorSettings(),
+      aiConfig: defaultAiConfig(),
+      cursorBuildRules: {},
+    })
+  },
 
   async init() {
     if (get().status === 'loading' || get().status === 'ready') return

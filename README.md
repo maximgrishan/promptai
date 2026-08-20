@@ -1,7 +1,7 @@
 # ProAIPrompt v2
 
 SaaS dashboard + builder для производства сайтов по алгоритмическим таймлайнам.
-Хранилище: Supabase (anonymous auth). UI: React 19 + Mantine 8 + Tiptap.
+Хранилище: Supabase (email/password). UI: React 19 + Mantine 8 + Tiptap.
 
 ## Sections
 
@@ -17,10 +17,12 @@ SaaS dashboard + builder для производства сайтов по ал�
    ```bash
    npm install
    ```
-2. Создай Supabase проект, включи **Anonymous Sign-Ins** в `Authentication → Providers`.
-3. Скопируй `.env.example` → `.env`, подставь URL и anon key.
-4. В Supabase SQL Editor выполни `supabase/schema.sql` (создаст таблицы, индексы, RLS).
-5. Запусти dev:
+2. Создай Supabase проект, включи **Email** в `Authentication → Providers`. Публичную регистрацию лучше выключить (`Allow new users to sign up`).
+3. Добавь пользователя в `Authentication → Users` (email + пароль) — вход в панель только так.
+4. Скопируй `.env.example` → `.env`, подставь URL и anon key.
+5. В Supabase SQL Editor выполни `supabase/schema.sql` (таблицы, индексы), затем `supabase/rls-authenticated.sql` (доступ только для залогиненных).
+6. В `Authentication → URL Configuration` поставь **Site URL** на URL приложения (dev: `http://localhost:5173`) и добавь его в **Redirect URLs**. Иначе ссылки сброса пароля уйдут на дефолтный `localhost:3000`.
+7. Запусти dev:
    ```bash
    npm run dev
    ```
