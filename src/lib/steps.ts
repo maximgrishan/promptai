@@ -26,7 +26,7 @@ export function newStep(type: StepType): ProcessStep {
     case 'checklist':
       return { id, type, title: 'Checklist', templateId: null } satisfies ChecklistStep
     case 'export':
-      return { id, type, title: 'Export' } satisfies ExportStep
+      return { id, type, title: 'Export', templateId: null } satisfies ExportStep
     case 'branch':
       return {
         id,

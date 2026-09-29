@@ -12,6 +12,7 @@ import {
   Tooltip,
 } from '@mantine/core'
 import { BufferedTextInput, BufferedTextarea } from './BufferedInput'
+import { useAppStore } from '../store/useAppStore'
 import {
   IconArrowDown,
   IconArrowUp,
@@ -34,6 +35,7 @@ import type {
   ChecklistTemplate,
   DataFormField,
   DataFormStep,
+  ExportStep,
   InstructionStep,
   ProcessStep,
   Prompt,
@@ -42,7 +44,6 @@ import type {
   StepType,
 } from '../types/domain'
 import { huggingFaceModelOptions } from '../lib/aiConfig'
-import { useAppStore } from '../store/useAppStore'
 import {
   addBranchOption,
   addStep,
@@ -292,6 +293,9 @@ function StepCard({
       {displayStep.type === 'checklist' && (
         <ChecklistStepConfig step={displayStep as any} checklists={checklists} onPatch={handlePatch} disabled={disabled || !!step.stepTemplateId} />
       )}
+      {displayStep.type === 'export' && (
+        <ExportStepConfig step={displayStep as ExportStep} onPatch={handlePatch} disabled={disabled || !!step.stepTemplateId} />
+      )}
       {step.type === 'branch' && (
         <BranchStepConfig
           step={step}
@@ -467,19 +471,26 @@ export function DataFormStepConfig({
   return (
     <Stack gap={6}>
       {step.fields.map((f) => (
-        <Group key={f.id} gap={6} align="flex-end">
+        <div
+          key={f.id}
+          style={{
+            display: 'grid',
+            gridTemplateColumns: '240px 180px 140px minmax(140px, 1fr) 80px auto',
+            gap: 6,
+            alignItems: 'end',
+            width: '100%',
+          }}
+        >
           <BufferedTextInput
             label="Label"
             value={f.label}
             onCommit={(v) => updateField(f.id, { label: v })}
-            style={{ flex: 1 }}
             disabled={disabled}
           />
           <BufferedTextInput
             label="Key"
             value={f.key}
             onCommit={(v) => updateField(f.id, { key: v })}
-            w={140}
             disabled={disabled}
           />
           <Select
@@ -488,50 +499,107 @@ export function DataFormStepConfig({
               { value: 'text', label: 'Text' },
               { value: 'textarea', label: 'Textarea' },
               { value: 'password', label: 'Password' },
+              { value: 'login', label: 'Login' },
               { value: 'country', label: 'Country' },
               { value: 'proxy', label: 'Proxy' },
             ]}
             value={f.type}
             onChange={(v) => v && updateField(f.id, { type: v as DataFormField['type'] })}
-            w={140}
             disabled={disabled}
           />
           <BufferedTextInput
             label="Hint"
             placeholder="Shown in Process"
-            description="Supports **KEY** and [[text]]."
+            title="Supports **KEY** and [[text]]."
             value={f.note ?? ''}
             onCommit={(v) => updateField(f.id, { note: v.trim() || undefined })}
-            style={{ flex: 1 }}
+            styles={{ root: { minWidth: 0 } }}
             disabled={disabled}
           />
-          {!disabled && <Tooltip label="Move up">
-            <ActionIcon
-              variant="subtle"
-              size="sm"
-              onClick={() => moveField(f.id, -1)}
-            >
-              <IconArrowUp size={14} />
-            </ActionIcon>
-          </Tooltip>}
-          {!disabled && <Tooltip label="Move down">
-            <ActionIcon
-              variant="subtle"
-              size="sm"
-              onClick={() => moveField(f.id, 1)}
-            >
-              <IconArrowDown size={14} />
-            </ActionIcon>
-          </Tooltip>}
-          {!disabled && <ActionIcon variant="subtle" color="red" onClick={() => removeField(f.id)}>
-            <IconTrash size={14} />
-          </ActionIcon>}
-        </Group>
+          {f.type === 'login' ? (
+            <BufferedTextInput
+              label="Max"
+              type="number"
+              min={1}
+              placeholder="—"
+              value={f.maxLength ? String(f.maxLength) : ''}
+              onCommit={(v) => {
+                const n = parseInt(v, 10)
+                updateField(f.id, { maxLength: Number.isFinite(n) && n > 0 ? n : undefined })
+              }}
+              disabled={disabled}
+            />
+          ) : (
+            <div />
+          )}
+          {!disabled && (
+            <Group gap={4} wrap="nowrap" pb={2}>
+              <Tooltip label="Move up">
+                <ActionIcon
+                  variant="subtle"
+                  size="sm"
+                  onClick={() => moveField(f.id, -1)}
+                >
+                  <IconArrowUp size={14} />
+                </ActionIcon>
+              </Tooltip>
+              <Tooltip label="Move down">
+                <ActionIcon
+                  variant="subtle"
+                  size="sm"
+                  onClick={() => moveField(f.id, 1)}
+                >
+                  <IconArrowDown size={14} />
+                </ActionIcon>
+              </Tooltip>
+              <ActionIcon variant="subtle" color="red" onClick={() => removeField(f.id)}>
+                <IconTrash size={14} />
+              </ActionIcon>
+            </Group>
+          )}
+        </div>
       ))}
       {!disabled && <Button variant="subtle" leftSection={<IconPlus size={12} />} onClick={addField}>
         Add field
       </Button>}
     </Stack>
+  )
+}
+
+export function ExportStepConfig({
+  step,
+  onPatch,
+  disabled = false,
+}: {
+  step: ExportStep
+  onPatch: (p: Partial<ExportStep>) => void
+  disabled?: boolean
+}) {
+  const named = useAppStore((s) => s.cursorBuildRules.templates)
+  const siteTypes = useAppStore((s) => s.siteTypes)
+
+  const options = named.map((template) => {
+    const siteType = siteTypes.find((s) => s.id === template.siteTypeId)?.name
+    return {
+      value: template.id,
+      label: siteType ? `${template.name} · ${siteType}` : template.name,
+    }
+  })
+  if (step.templateId && !options.some((o) => o.value === step.templateId)) {
+    options.push({ value: step.templateId, label: step.templateId })
+  }
+
+  return (
+    <Select
+      label="Template"
+      description="Build-rules template from Settings → Cursor build."
+      data={options}
+      value={step.templateId ?? null}
+      onChange={(v) => onPatch({ templateId: v })}
+      placeholder="Choose template"
+      disabled={disabled || options.length === 0}
+      mt="xs"
+    />
   )
 }
 

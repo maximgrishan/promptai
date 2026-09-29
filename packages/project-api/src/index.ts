@@ -41,10 +41,30 @@ app.get('/health', (_req, res) => {
   res.json({ ok: true })
 })
 
+app.get('/api/templates', auth, async (_req, res) => {
+  try {
+    const root = config.templatesRoot
+    if (!(await fs.pathExists(root))) {
+      res.json({ templates: [] })
+      return
+    }
+    const entries = await fs.readdir(root, { withFileTypes: true })
+    const templates = entries
+      .filter((e) => e.isDirectory() && !e.name.startsWith('.'))
+      .map((e) => e.name)
+      .sort()
+    res.json({ templates })
+  } catch (e: unknown) {
+    const message = e instanceof Error ? e.message : 'Failed to list templates'
+    res.status(500).json({ error: message })
+  }
+})
+
 app.post('/api/projects/:id/prepare', auth, async (req, res) => {
   try {
     const clean = req.body?.clean === true
-    const dest = await prepareProject(paramId(req), clean)
+    const templateId = typeof req.body?.templateId === 'string' ? req.body.templateId : undefined
+    const dest = await prepareProject(paramId(req), clean, templateId)
     res.json({ ok: true, path: dest })
   } catch (e: unknown) {
     const message = e instanceof Error ? e.message : 'Prepare failed'

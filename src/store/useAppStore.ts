@@ -14,27 +14,23 @@ import type {
   ProjectProgressEntry,
   Prompt,
   ProxyGeneratorSettings,
+  LoginGeneratorSettings,
   SiteType,
   StepTemplate,
 } from '../types/domain'
 import { normalizeAiConfig } from '../lib/aiConfig'
+import { normalizeLoginGeneratorSettings } from '../lib/loginGenerator'
 import {
   defaultAiConfig,
+  defaultLoginGeneratorSettings,
   defaultPasswordGeneratorSettings,
   defaultProxyGeneratorSettings,
+  emptyCursorBuildRules,
+  normalizeCursorBuildRules,
 } from '../types/domain'
 import { normalizeStep, normalizeSteps } from '../lib/steps'
 
 type Status = 'idle' | 'loading' | 'ready' | 'error'
-
-function normalizeCursorBuildRules(value: unknown): CursorBuildRules {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
-  const out: CursorBuildRules = {}
-  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-    if (typeof v === 'string') out[k] = v
-  }
-  return out
-}
 
 const progressSaveByProject = new Map<string, Promise<void>>()
 
@@ -69,6 +65,7 @@ interface AppState {
   projects: Project[]
   passwordGeneratorSettings: PasswordGeneratorSettings
   proxyGeneratorSettings: ProxyGeneratorSettings
+  loginGeneratorSettings: LoginGeneratorSettings
   aiConfig: AiConfig
   cursorBuildRules: CursorBuildRules
 
@@ -125,6 +122,7 @@ interface AppState {
   // password generator settings
   updatePasswordGeneratorSettings: (patch: Partial<PasswordGeneratorSettings>) => Promise<void>
   updateProxyGeneratorSettings: (patch: Partial<ProxyGeneratorSettings>) => Promise<void>
+  updateLoginGeneratorSettings: (patch: Partial<LoginGeneratorSettings>) => Promise<void>
   updateAiConfig: (patch: Partial<AiConfig>) => Promise<void>
   updateCursorBuildRules: (rules: CursorBuildRules) => Promise<void>
   reset: () => void
@@ -143,8 +141,9 @@ export const useAppStore = create<AppState>((set, get) => ({
   projects: [],
   passwordGeneratorSettings: defaultPasswordGeneratorSettings(),
   proxyGeneratorSettings: defaultProxyGeneratorSettings(),
+  loginGeneratorSettings: defaultLoginGeneratorSettings(),
   aiConfig: defaultAiConfig(),
-  cursorBuildRules: {},
+  cursorBuildRules: emptyCursorBuildRules(),
 
   reset() {
     set({
@@ -160,8 +159,9 @@ export const useAppStore = create<AppState>((set, get) => ({
       projects: [],
       passwordGeneratorSettings: defaultPasswordGeneratorSettings(),
       proxyGeneratorSettings: defaultProxyGeneratorSettings(),
+      loginGeneratorSettings: defaultLoginGeneratorSettings(),
       aiConfig: defaultAiConfig(),
-      cursorBuildRules: {},
+      cursorBuildRules: emptyCursorBuildRules(),
     })
   },
 
@@ -169,7 +169,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (get().status === 'loading' || get().status === 'ready') return
     set({ status: 'loading', error: null })
     try {
-      const [siteTypes, countries, placeholders, prompts, checklists, stepTemplates, processes, projects, appSettings, aiSettings, cursorRulesRow, proxySettings] =
+      const [siteTypes, countries, placeholders, prompts, checklists, stepTemplates, processes, projects, appSettings, aiSettings, cursorRulesRow, proxySettings, loginSettings] =
         await Promise.all([
           api.listSiteTypes(),
           api.listCountries(),
@@ -183,6 +183,7 @@ export const useAppStore = create<AppState>((set, get) => ({
           api.getAppSetting('ai_config'),
           api.getAppSetting('cursor_build_rules'),
           api.getAppSetting('proxy_generator'),
+          api.getAppSetting('login_generator'),
         ])
       const passwordGeneratorSettings = {
         ...defaultPasswordGeneratorSettings(),
@@ -192,6 +193,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         ...defaultProxyGeneratorSettings(),
         ...(proxySettings?.value ?? {}),
       }
+      const loginGeneratorSettings = normalizeLoginGeneratorSettings(loginSettings?.value)
       const aiConfig = normalizeAiConfig(aiSettings?.value ?? {})
       const cursorBuildRules = normalizeCursorBuildRules(cursorRulesRow?.value)
       set({
@@ -212,6 +214,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         projects,
         passwordGeneratorSettings,
         proxyGeneratorSettings,
+        loginGeneratorSettings,
         aiConfig,
         cursorBuildRules,
       })
@@ -441,6 +444,19 @@ export const useAppStore = create<AppState>((set, get) => ({
       await api.updateAppSettings('proxy_generator', updated)
     } catch (err) {
       console.error('Failed to save proxy generator settings:', err)
+    }
+  },
+
+  async updateLoginGeneratorSettings(patch) {
+    const updated = normalizeLoginGeneratorSettings({
+      ...get().loginGeneratorSettings,
+      ...patch,
+    })
+    set({ loginGeneratorSettings: updated })
+    try {
+      await api.updateAppSettings('login_generator', updated)
+    } catch (err) {
+      console.error('Failed to save login generator settings:', err)
     }
   },
 

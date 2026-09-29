@@ -54,11 +54,13 @@ export async function fetchSiteTemplateId(siteTypeId: string | null): Promise<st
   return (data as { site_template_id?: string } | null)?.site_template_id ?? 'webcopy'
 }
 
-export type CursorBuildRulesMap = Record<string, string>
-
-export async function fetchCursorBuildRules(): Promise<CursorBuildRulesMap> {
+export async function resolveExportTemplate(
+  templateId: string | null | undefined,
+  siteTypeId: string | null,
+): Promise<{ folder: string; rules: string }> {
+  const fallbackFolder = await fetchSiteTemplateId(siteTypeId)
   const { supabaseUrl, supabaseServiceKey } = getRuntimeConfig()
-  if (!supabaseUrl || !supabaseServiceKey) return {}
+  if (!supabaseUrl || !supabaseServiceKey) return { folder: fallbackFolder, rules: '' }
   const supabase = getSupabase()
   const { data, error } = await supabase
     .from('app_settings')
@@ -66,13 +68,70 @@ export async function fetchCursorBuildRules(): Promise<CursorBuildRulesMap> {
     .eq('key', 'cursor_build_rules')
     .maybeSingle()
   if (error) throw error
-  const value = data?.value
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
-  const out: CursorBuildRulesMap = {}
-  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-    if (typeof v === 'string') out[k] = v
+  return pickExportTemplate(data?.value, templateId?.trim() || null, siteTypeId, fallbackFolder)
+}
+
+function pickExportTemplate(
+  value: unknown,
+  templateId: string | null,
+  siteTypeId: string | null,
+  fallbackFolder: string,
+): { folder: string; rules: string } {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return { folder: fallbackFolder, rules: '' }
   }
-  return out
+  const raw = value as Record<string, unknown>
+  const templates = Array.isArray(raw.templates) ? raw.templates : []
+  const rules = raw.rules
+  if (rules && typeof rules === 'object' && !Array.isArray(rules)) {
+    const entries = templates
+      .map((item) => {
+        if (!item || typeof item !== 'object') return null
+        const row = item as Record<string, unknown>
+        const id = String(row.id ?? '').trim()
+        if (!id) return null
+        return {
+          id,
+          folder: String(row.folder ?? '').trim() || id,
+          siteTypeId: String(row.siteTypeId ?? '').trim() || null,
+        }
+      })
+      .filter((t): t is { id: string; folder: string; siteTypeId: string | null } => t != null)
+
+    const chosen =
+      entries.find((t) => t.id === templateId) ??
+      (!templateId ? entries.find((t) => siteTypeId && t.siteTypeId === siteTypeId) : undefined)
+
+    if (chosen) {
+      const text = (rules as Record<string, unknown>)[chosen.id]
+      if (typeof text === 'string') return { folder: chosen.folder || fallbackFolder, rules: text }
+      if (text && typeof text === 'object' && !Array.isArray(text)) {
+        const map = text as Record<string, unknown>
+        const nested =
+          (siteTypeId && typeof map[siteTypeId] === 'string' && map[siteTypeId]) ||
+          (typeof map['*'] === 'string' ? map['*'] : '')
+        return { folder: chosen.folder || fallbackFolder, rules: nested }
+      }
+      return { folder: chosen.folder || fallbackFolder, rules: '' }
+    }
+
+    if (templateId) {
+      const bucket = (rules as Record<string, unknown>)[templateId]
+      if (typeof bucket === 'string') return { folder: templateId, rules: bucket }
+      if (bucket && typeof bucket === 'object' && !Array.isArray(bucket)) {
+        const map = bucket as Record<string, unknown>
+        const nested =
+          (siteTypeId && typeof map[siteTypeId] === 'string' && map[siteTypeId]) ||
+          (typeof map['*'] === 'string' ? map['*'] : '')
+        return { folder: templateId, rules: nested }
+      }
+    }
+  }
+
+  if (templateId && typeof raw[templateId] === 'string') {
+    return { folder: templateId, rules: raw[templateId] }
+  }
+  return { folder: fallbackFolder, rules: '' }
 }
 
 export async function getAiConfig(): Promise<{

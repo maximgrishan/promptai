@@ -1,4 +1,4 @@
-import { access, cp, copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { access, cp, copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -25,6 +25,7 @@ try {
   console.warn('stage-api-dist: failed to patch dist/api/package.json')
 }
 
+await rm(path.join(apiDist, 'templates'), { recursive: true, force: true })
 await cp(path.join(root, 'templates'), path.join(apiDist, 'templates'), {
   recursive: true,
 })

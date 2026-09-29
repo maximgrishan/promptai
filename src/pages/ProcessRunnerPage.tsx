@@ -34,12 +34,14 @@ import {
   BufferedTextInput,
   BufferedTextarea,
   BufferedGeneratedInput,
+  BufferedLoginInput,
   MaskedInput,
 } from '../components/BufferedInput'
 import type {
   BranchStep,
   ChecklistStep,
   DataFormStep,
+  ExportStep,
   InstructionStep,
   ProcessStep,
   Project,
@@ -59,6 +61,7 @@ import {
 } from '../lib/projectApi'
 import { notifications } from '@mantine/notifications'
 import { generateProxy, resolveCountryCode } from '../lib/proxyGenerator'
+import { pickLogin } from '../lib/loginGenerator'
 
 const stepIcon: Record<StepType, any> = {
   prompt: IconSparkles,
@@ -459,11 +462,13 @@ function Runner({
 }
 
 function ExportStepView({
+  step,
   project,
   onMarkDone,
   onDataChange,
   done,
 }: {
+  step: ExportStep
   project: Project
   onMarkDone: (d: boolean) => void
   onDataChange: (data: Record<string, string>) => void
@@ -474,7 +479,7 @@ function ExportStepView({
   const handleExport = async () => {
     setLoading(true)
     try {
-      await prepareProject(project.id, true)
+      await prepareProject(project.id, true, step.templateId)
       onDataChange({
         ...project.data,
         PREPARE_STATUS: 'prepared',
@@ -857,6 +862,7 @@ function StepRunner({
       )}
       {step.type === 'export' && (
         <ExportStepView
+          step={step}
           project={project}
           onMarkDone={onMarkDone}
           onDataChange={onDataChange}
@@ -1227,6 +1233,7 @@ function DataFormStepView({
   const countries = useAppStore((s) => s.countries)
   const passwordGeneratorSettings = useAppStore((s) => s.passwordGeneratorSettings)
   const proxyGeneratorSettings = useAppStore((s) => s.proxyGeneratorSettings)
+  const loginGeneratorSettings = useAppStore((s) => s.loginGeneratorSettings)
   const commit = (key: string, value: string) => {
     if ((project.data[key] ?? '') === value) return
     onDataChange({ ...project.data, [key]: value })
@@ -1265,6 +1272,45 @@ function DataFormStepView({
                 value={value}
                 onCommit={(v) => commit(f.key, v)}
                 passwordGeneratorSettings={passwordGeneratorSettings}
+              />
+              {f.note && <InstructionNote text={f.note} data={project.data} />}
+            </Stack>
+          )
+        }
+        if (f.type === 'login') {
+          return (
+            <Stack key={f.id} gap={4}>
+              <BufferedLoginInput
+                label={f.label}
+                placeholder={f.placeholder}
+                value={value}
+                maxLength={f.maxLength}
+                onCommit={(v) => commit(f.key, v)}
+                onGenerate={() => {
+                  const next = pickLogin(
+                    loginGeneratorSettings.templates,
+                    project.data,
+                    f.maxLength,
+                    value,
+                  )
+                  if (!next || !next.value) {
+                    notifications.show({
+                      color: 'red',
+                      message: next?.missing.length
+                        ? `Fill ${next.missing.join(', ')} first`
+                        : 'No login template produced a value',
+                    })
+                    return null
+                  }
+                  if (f.maxLength && next.value.length > f.maxLength) {
+                    notifications.show({
+                      color: 'red',
+                      message: `Generated login is ${next.value.length} chars, max is ${f.maxLength}`,
+                    })
+                    return null
+                  }
+                  return next.value
+                }}
               />
               {f.note && <InstructionNote text={f.note} data={project.data} />}
             </Stack>

@@ -1,8 +1,104 @@
-export type CursorBuildRules = Record<string, string>
+export interface CursorBuildTemplate {
+  id: string
+  name: string
+  siteTypeId: string | null
+  folder: string
+}
 
-export const CURSOR_BUILD_TEMPLATE_IDS = ['webcopy'] as const
+export interface CursorBuildRules {
+  templates: CursorBuildTemplate[]
+  rules: Record<string, string>
+}
 
-export type CursorBuildTemplateId = (typeof CURSOR_BUILD_TEMPLATE_IDS)[number]
+export function emptyCursorBuildRules(): CursorBuildRules {
+  return { templates: [], rules: {} }
+}
+
+function asRuleMap(value: unknown): Record<string, string> | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const out: Record<string, string> = {}
+  for (const [key, text] of Object.entries(value as Record<string, unknown>)) {
+    if (typeof text === 'string') out[key] = text
+  }
+  return out
+}
+
+export function normalizeCursorBuildRules(value: unknown): CursorBuildRules {
+  const empty = emptyCursorBuildRules()
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return empty
+  const raw = value as Record<string, unknown>
+
+  if (Array.isArray(raw.templates) && raw.rules && typeof raw.rules === 'object' && !Array.isArray(raw.rules)) {
+    const named = raw.templates
+      .map((item) => {
+        if (!item || typeof item !== 'object') return null
+        const row = item as Record<string, unknown>
+        const id = String(row.id ?? '').trim()
+        if (!id) return null
+        const name = String(row.name ?? id).trim() || id
+        const folder = String(row.folder ?? '').trim() || id
+        const siteTypeId = String(row.siteTypeId ?? '').trim() || null
+        return { id, name, folder, siteTypeId }
+      })
+      .filter((t): t is CursorBuildTemplate => t != null)
+
+    const flat = asRuleMap(raw.rules)
+    const nestedValues = Object.values(raw.rules as Record<string, unknown>)
+    const isFlat = nestedValues.every((v) => typeof v === 'string')
+    if (isFlat && flat) {
+      for (const id of Object.keys(flat)) {
+        if (!named.some((t) => t.id === id)) {
+          named.push({ id, name: id, folder: id, siteTypeId: null })
+        }
+      }
+      return { templates: named, rules: flat }
+    }
+
+    const templates: CursorBuildTemplate[] = []
+    const rules: Record<string, string> = {}
+    const sources = named.length > 0 ? named : Object.keys(raw.rules as object).map((id) => ({
+      id,
+      name: id,
+      folder: id,
+      siteTypeId: null as string | null,
+    }))
+    for (const source of sources) {
+      const bucket = (raw.rules as Record<string, unknown>)[source.id]
+      const map = asRuleMap(bucket)
+      if (!map) continue
+      const keys = Object.keys(map)
+      if (keys.length <= 1) {
+        const key = keys[0]
+        templates.push({
+          ...source,
+          siteTypeId: source.siteTypeId ?? (key && key !== '*' ? key : null),
+        })
+        rules[source.id] = key ? map[key] : ''
+        continue
+      }
+      for (const key of keys) {
+        const id = key === '*' ? source.id : `${source.id}:${key}`
+        templates.push({
+          id,
+          name: source.name,
+          folder: source.folder,
+          siteTypeId: key === '*' ? null : key,
+        })
+        rules[id] = map[key]
+      }
+    }
+    return templates.length > 0 ? { templates, rules } : empty
+  }
+
+  const templates: CursorBuildTemplate[] = []
+  const rules: Record<string, string> = {}
+  for (const [id, text] of Object.entries(raw)) {
+    if (typeof text !== 'string' || id === 'templates' || id === 'rules') continue
+    templates.push({ id, name: id, folder: id, siteTypeId: null })
+    rules[id] = text
+  }
+  return templates.length > 0 ? { templates, rules } : empty
+}
 
 export interface SiteType {
   id: string
@@ -83,9 +179,10 @@ export interface DataFormField {
   id: string
   label: string
   key: string
-  type: 'text' | 'textarea' | 'password' | 'country' | 'proxy'
+  type: 'text' | 'textarea' | 'password' | 'country' | 'proxy' | 'login'
   placeholder?: string
   note?: string
+  maxLength?: number
 }
 
 export interface BaseStep {
@@ -134,6 +231,7 @@ export interface BranchStep extends BaseStep {
 
 export interface ExportStep extends BaseStep {
   type: 'export'
+  templateId?: string | null
 }
 
 export type ProcessStep =
@@ -211,5 +309,35 @@ export const defaultProxyGeneratorSettings = (): ProxyGeneratorSettings => ({
   useNumbers: true,
   useSymbols: false,
   requireExclamation: false,
+})
+
+export interface LoginGeneratorTemplate {
+  id: string
+  name: string
+  pattern: string
+}
+
+export interface LoginGeneratorSettings {
+  templates: LoginGeneratorTemplate[]
+}
+
+export const defaultLoginGeneratorSettings = (): LoginGeneratorSettings => ({
+  templates: [
+    {
+      id: 'first-letter-last-year',
+      name: 'Letter + last name + year',
+      pattern: '{FIRST_NAME:1}{LAST_NAME}{YEAR:-2}',
+    },
+    {
+      id: 'first-last3-year',
+      name: 'First name + last name start + year',
+      pattern: '{FIRST_NAME}{LAST_NAME:3}{YEAR:-2}',
+    },
+    {
+      id: 'last-letter-year',
+      name: 'Last name + letter + year',
+      pattern: '{LAST_NAME}{FIRST_NAME:1}{YEAR:-2}',
+    },
+  ],
 })
 

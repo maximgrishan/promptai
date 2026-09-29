@@ -6,9 +6,8 @@ import {
   substitutePlaceholders,
 } from './placeholders.js'
 import {
-  fetchCursorBuildRules,
   fetchProject,
-  fetchSiteTemplateId,
+  resolveExportTemplate,
   getReplicateModelHint,
   updateProjectData,
 } from './supabase.js'
@@ -46,9 +45,14 @@ function shouldCopyTemplateFile(src: string, templatePath: string): boolean {
   return true
 }
 
-export async function prepareProject(projectId: string, clean = false): Promise<string> {
+export async function prepareProject(
+  projectId: string,
+  clean = false,
+  templateOverride?: string | null,
+): Promise<string> {
   const project = await fetchProject(projectId)
-  const templateId = await fetchSiteTemplateId(project.site_type_id)
+  const resolved = await resolveExportTemplate(templateOverride, project.site_type_id)
+  const templateId = resolved.folder
   const templatePath = path.join(config.templatesRoot, templateId)
   const dest = path.join(config.projectsRoot, projectId)
 
@@ -128,8 +132,7 @@ export async function prepareProject(projectId: string, clean = false): Promise<
     }
   }
 
-  const rulesByTemplate = await fetchCursorBuildRules()
-  const buildRulesTemplate = rulesByTemplate[templateId]?.trim() ?? ''
+  const buildRulesTemplate = resolved.rules.trim()
   const buildRulesPath = path.join(cursorDir, 'build-rules.md')
   if (buildRulesTemplate) {
     const placeholderValues = buildRulesPlaceholderValues(project.data, bundle)

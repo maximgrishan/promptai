@@ -18,7 +18,7 @@ import { IconDeviceFloppy, IconPlus, IconTrash, IconEdit } from '@tabler/icons-r
 import { useAppStore } from '../store/useAppStore'
 import layout from '../components/PageLayout.module.css'
 import { notifications } from '@mantine/notifications'
-import type { ChecklistTemplate, Country, Placeholder, SiteType } from '../types/domain'
+import type { ChecklistTemplate, Country, LoginGeneratorTemplate, Placeholder, SiteType } from '../types/domain'
 import { AiSettingsPanel } from './settings/AiSettingsPanel'
 import { CursorBuildPanel } from './settings/CursorBuildPanel'
 
@@ -29,6 +29,7 @@ const sections = [
   { to: '/settings/checklists', label: 'Checklists' },
   { to: '/settings/password-generator', label: 'Password Generator' },
   { to: '/settings/proxy-generator', label: 'Proxy Generator' },
+  { to: '/settings/login-generator', label: 'Login Generator' },
   { to: '/settings/ai', label: 'AI' },
   { to: '/settings/cursor-build', label: 'Cursor build' },
 ]
@@ -69,6 +70,7 @@ export function SettingsPage() {
             <Route path="checklists" element={<ChecklistsPanel />} />
             <Route path="password-generator" element={<PasswordGeneratorPanel />} />
             <Route path="proxy-generator" element={<ProxyGeneratorPanel />} />
+            <Route path="login-generator" element={<LoginGeneratorPanel />} />
             <Route path="ai" element={<AiSettingsPanel />} />
             <Route path="cursor-build" element={<CursorBuildPanel />} />
             <Route path="*" element={<SectionRedirect />} />
@@ -860,6 +862,92 @@ function ProxyGeneratorPanel() {
           Save
         </Button>
       </div>
+    </Stack>
+  )
+}
+
+function LoginGeneratorPanel() {
+  const settings = useAppStore((s) => s.loginGeneratorSettings)
+  const updateSettings = useAppStore((s) => s.updateLoginGeneratorSettings)
+  const [templates, setTemplates] = useState<LoginGeneratorTemplate[]>(settings.templates)
+
+  const updateTemplate = (id: string, patch: Partial<LoginGeneratorTemplate>) => {
+    setTemplates((prev) => prev.map((t) => (t.id === id ? { ...t, ...patch } : t)))
+  }
+
+  const handleSave = async () => {
+    const next = templates
+      .map((t) => ({
+        ...t,
+        name: t.name.trim(),
+        pattern: t.pattern.trim(),
+      }))
+      .filter((t) => t.pattern)
+    await updateSettings({ templates: next })
+    setTemplates(next)
+    notifications.show({ color: 'green', message: 'Login generator settings saved' })
+  }
+
+  return (
+    <Stack className={layout.settingsContent} gap="lg">
+      <p className={layout.settingsLead}>
+        Templates for Login fields in Data Form. Tokens use project data keys. Generated value is
+        transliterated to latin and lowercased.
+        <br />
+        {'{FIRST_NAME}'} full value · {'{FIRST_NAME:1}'} first character · {'{LAST_NAME:3}'} first 3
+        characters · {'{YEAR:-2}'} last 2 characters · {'{BIRTHDATE|year}'} year from a date ·{' '}
+        {'{BIRTHDATE|year:-2}'} last 2 digits of that year.
+      </p>
+      <Stack gap="sm">
+        {templates.map((t, i) => (
+          <Group key={t.id} gap={6} align="flex-end" wrap="nowrap">
+            <TextInput
+              label={i === 0 ? 'Name' : undefined}
+              placeholder="Name"
+              value={t.name}
+              onChange={(e) => updateTemplate(t.id, { name: e.currentTarget.value })}
+              w={220}
+            />
+            <TextInput
+              label={i === 0 ? 'Pattern' : undefined}
+              placeholder="{FIRST_NAME:1}{LAST_NAME}{YEAR:-2}"
+              value={t.pattern}
+              onChange={(e) => updateTemplate(t.id, { pattern: e.currentTarget.value })}
+              style={{ flex: 1 }}
+              styles={{ input: { fontFamily: 'monospace', fontSize: 13 } }}
+            />
+            <ActionIcon
+              variant="subtle"
+              color="red"
+              onClick={() => setTemplates((prev) => prev.filter((x) => x.id !== t.id))}
+              disabled={templates.length <= 1}
+            >
+              <IconTrash size={16} />
+            </ActionIcon>
+          </Group>
+        ))}
+      </Stack>
+      <Group>
+        <Button
+          variant="subtle"
+          leftSection={<IconPlus size={14} />}
+          onClick={() =>
+            setTemplates((prev) => [
+              ...prev,
+              {
+                id: crypto.randomUUID(),
+                name: `Template ${prev.length + 1}`,
+                pattern: '{FIRST_NAME:1}{LAST_NAME}{YEAR:-2}',
+              },
+            ])
+          }
+        >
+          Add template
+        </Button>
+        <Button onClick={() => void handleSave()} leftSection={<IconDeviceFloppy size={16} />}>
+          Save
+        </Button>
+      </Group>
     </Stack>
   )
 }

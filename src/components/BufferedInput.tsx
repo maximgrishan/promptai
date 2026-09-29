@@ -148,6 +148,95 @@ export function BufferedGeneratedInput({
   )
 }
 
+type BufferedLoginInputProps = Omit<TextInputProps, 'value' | 'onChange' | 'maxLength'> & {
+  value: string
+  onCommit: (v: string) => void
+  onGenerate: () => string | null
+  maxLength?: number
+}
+
+export function BufferedLoginInput({
+  value,
+  onCommit,
+  onGenerate,
+  maxLength,
+  onBlur,
+  onKeyDown,
+  ...rest
+}: BufferedLoginInputProps) {
+  const [local, setLocal] = useState(value)
+  useEffect(() => {
+    setLocal(value)
+  }, [value])
+
+  const over = maxLength != null && local.length > maxLength
+  const count = maxLength != null ? `${local.length} / ${maxLength}` : `${local.length}`
+
+  return (
+    <TextInput
+      {...rest}
+      value={local}
+      maxLength={maxLength}
+      description={count}
+      error={over ? `Over max (${maxLength})` : undefined}
+      onChange={(e) => setLocal(e.currentTarget.value)}
+      onBlur={(e) => {
+        if (local !== value) onCommit(local)
+        onBlur?.(e)
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && local !== value) {
+          onCommit(local)
+        }
+        onKeyDown?.(e)
+      }}
+      styles={{
+        input: {
+          backgroundColor: 'var(--bg-input)',
+          borderColor: over ? 'var(--danger)' : 'var(--border-subtle)',
+          color: 'var(--text-primary)',
+          '--input-section-size': '72px',
+        } as CSSProperties,
+        section: { background: 'transparent' },
+        description: {
+          color: over ? 'var(--danger)' : 'var(--text-muted)',
+          fontSize: 12,
+        },
+      }}
+      rightSection={
+        <div style={{ display: 'flex', gap: 0, alignItems: 'center', paddingRight: 18 }}>
+          <CopyButton value={local} timeout={1200}>
+            {({ copied, copy }) => (
+              <ActionIcon
+                variant="subtle"
+                size="sm"
+                title={copied ? 'Copied' : 'Copy'}
+                disabled={!local}
+                onClick={copy}
+              >
+                {copied ? <IconCheck size={14} /> : <IconCopy size={14} />}
+              </ActionIcon>
+            )}
+          </CopyButton>
+          <ActionIcon
+            variant="subtle"
+            size="sm"
+            title="Generate login"
+            onClick={() => {
+              const next = onGenerate()
+              if (next == null) return
+              setLocal(next)
+              onCommit(next)
+            }}
+          >
+            <IconRefresh size={14} />
+          </ActionIcon>
+        </div>
+      }
+    />
+  )
+}
+
 type BufferedPasswordInputProps = Omit<PasswordInputProps, 'value' | 'onChange'> & {
   value: string
   onCommit: (v: string) => void

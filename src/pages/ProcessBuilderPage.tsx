@@ -219,7 +219,7 @@ export function ProcessBuilderPage() {
                     ...(type === 'instruction' && { content: '' }),
                     ...(type === 'data_form' && { fields: [] }),
                     ...(type === 'checklist' && { templateId: null }),
-                    ...(type === 'export' && {}),
+                    ...(type === 'export' && { templateId: null }),
                     ...(type === 'branch' && {
                       dataKey: '',
                       options: [

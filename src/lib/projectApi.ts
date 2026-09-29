@@ -43,11 +43,17 @@ async function parse<T>(res: Response): Promise<T> {
   return data as T
 }
 
-export async function prepareProject(projectId: string, clean = false) {
+export async function listSiteTemplates(): Promise<string[]> {
+  const res = await fetch(apiPath('/api/templates'), { headers: headers() })
+  const data = await parse<{ templates: string[] }>(res)
+  return data.templates ?? []
+}
+
+export async function prepareProject(projectId: string, clean = false, templateId?: string | null) {
   const res = await fetch(apiPath(`/api/projects/${projectId}/prepare`), {
     method: 'POST',
     headers: headers(),
-    body: JSON.stringify({ clean }),
+    body: JSON.stringify({ clean, templateId: templateId || undefined }),
   })
   return parse<{ ok: boolean; path: string }>(res)
 }
